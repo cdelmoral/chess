@@ -1,0 +1,1 @@
+Matt Pocock’s [engineering and productivity skills](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194) are vendored here under the [MIT license](LICENSE). The selection follows the upstream plugin manifest.
