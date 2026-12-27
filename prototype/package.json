@@ -1,0 +1,22 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild main.ts --bundle --splitting --format=esm --minify --outdir=dist && cp index.html dist/",
+    "start": "npm run build && python3 -m http.server 4173 --directory dist",
+    "check": "tsc --noEmit --strict --skipLibCheck --module esnext --moduleResolution bundler --target es2023 main.ts && npm run build"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "effect": "^4.2.2",
+    "pixi.js": "^8.24.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
+  }
+}

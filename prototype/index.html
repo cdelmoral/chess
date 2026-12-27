@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  /><title>Fog of War · Motion study</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 50% 28%, #203849, transparent 73%), #09121e;
+      color: #f6e8cd;
+      font: 15px system-ui;
+      min-height: 100svh;
+    }
+    main {
+      width: min(96vw, 510px, max(305px, 100svh - 324px));
+      margin: auto;
+      padding: clamp(8px, 3vh, 34px) 0 94px;
+    }
+    header,
+    section,
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    small {
+      color: #e4bc79;
+      letter-spacing: 0.19em;
+      font-size: 10px;
+      font-weight: bold;
+    }
+    h1 {
+      font: normal 30px Georgia;
+      margin: 4px 0 0;
+    }
+    button {
+      font: 600 13px system-ui;
+      background: #1d3041;
+      color: #cfdeea;
+      border: 1px solid #ffffff20;
+      padding: 0 10px;
+      min-height: 44px;
+      border-radius: 12px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button.active {
+      background: #f1cb89;
+      color: #182332;
+    }
+    button:active {
+      filter: brightness(1.3);
+    }
+    section {
+      margin: 14px 0 10px;
+    }
+    section button {
+      flex: auto;
+      padding: 0 4px;
+    }
+    #board {
+      position: relative;
+      aspect-ratio: 1;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      isolation: isolate;
+      overflow: hidden;
+      border-radius: 9px;
+      box-shadow:
+        0 0 0 2px #ac8855,
+        0 10px 30px #0005;
+      background: #172333;
+    }
+    canvas,
+    svg {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      inset: 0;
+      pointer-events: none;
+    }
+    p {
+      margin: 14px 0;
+      min-height: 36px;
+      line-height: 18px;
+      color: #e3eaf2;
+      font-size: 14px;
+    }
+    footer button:first-child {
+      flex: 1;
+    }
+    output {
+      display: block;
+      font: 12px monospace;
+      color: #a9c4d4;
+      text-align: center;
+      margin: 14px 0;
+    }
+    nav {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: #ecf2f6;
+      color: #142635;
+      padding: 5px;
+      border-radius: 40px;
+      width: min(88vw, 332px);
+      box-shadow: 0 4px 24px #0008;
+      z-index: 3;
+    }
+    nav button {
+      border-radius: 50%;
+      width: 44px;
+      font-size: 20px;
+    }
+    nav strong {
+      font-size: 14px;
+    }
+    @media (max-height: 710px) {
+      main {
+        padding-top: 5px;
+      }
+      small {
+        display: none;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      section {
+        margin: 5px 0 7px;
+      }
+      p,
+      output {
+        margin: 7px 0;
+      }
+      nav {
+        bottom: 4px;
+      }
+      section button,
+      footer button,
+      header button {
+        min-height: 38px;
+      }
+      p {
+        font-size: 13px;
+      }
+      output {
+        font-size: 11px;
+      }
+    }
+  </style>
+  <main><div id="app"></div></main>
+  <script type="module" src="./main.js"></script>
+</html>
