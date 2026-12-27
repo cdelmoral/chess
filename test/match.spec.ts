@@ -14,6 +14,7 @@ test("two independent browsers finish by king capture and keep a private replay"
 }) => {
   const black = await browser.newPage({
     viewport: { width: 390, height: 844 },
+    hasTouch: true,
   });
   const stranger = await browser.newPage();
   await page.goto("/");
@@ -34,6 +35,12 @@ test("two independent browsers finish by king capture and keep a private replay"
   await expect(black.locator('[data-square="e4"]')).toHaveAccessibleName(
     "e4 fog",
   );
+  // Losing access to the decorative canvas must still allow moves and replay.
+  await black.addInitScript(() => {
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value: () => null,
+    });
+  });
   await black.reload();
   await move(black, "f7", "f6");
   const second = await page.context().newPage();
@@ -46,8 +53,10 @@ test("two independent browsers finish by king capture and keep a private replay"
   await move(page, "h5", "e8");
   for (const p of [page, black])
     await expect(p.getByText("White wins by king capture")).toBeVisible();
-  await click(black, "Previous");
-  await expect(black.getByText("Move 4 / 5")).toBeVisible();
+  await black.getByText("More options").tap();
+  await click(black, "Replay");
+  await click(black, "Next");
+  await expect(black.getByText("Move 1 / 5")).toBeVisible();
   await stranger.goto(link);
   await expect(stranger.getByText("This game is full")).toBeVisible();
   await click(page, "Request rematch");
@@ -110,7 +119,9 @@ test("automatic reconnect retries a dropped acknowledgment without replaying the
   deliverOffer!();
   await expect(page.locator('[data-square="b1"]')).toBeEnabled();
   await click(black, "Accept draw");
-  await expect(page.getByText("Move 2 / 2")).toBeVisible();
+  await page.getByText("More options").click();
+  await click(page, "Replay");
+  await expect(page.getByText("Move 0 / 2")).toBeVisible();
   await black.close();
 });
 
@@ -146,4 +157,62 @@ test("a guest can reload after losing the join response", async ({
   await click(page, "Cancel game");
   await expect(guest.getByText("Game cancelled")).toBeVisible();
   await guest.close();
+});
+
+test("phone taps respect personal fog and a hidden knight lands vertically", async ({
+  browser,
+}) => {
+  const options = {
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 320, height: 568 },
+  };
+  const white = await browser.newPage(options);
+  const black = await browser.newPage({ ...options, reducedMotion: "reduce" });
+  await white.goto("/");
+  await click(white, "Play with a friend");
+  await click(white, "White");
+  await click(white, "Create game");
+  await white.getByText("Invite a friend").waitFor();
+  await black.goto(white.url());
+  await click(black, "Join game");
+  await click(black, "Ready");
+  await click(white, "Ready");
+  await expect(white.getByText("Your turn")).toBeVisible({ timeout: 8000 });
+  await white.getByRole("button", { name: "Sound off" }).tap();
+  await white.getByRole("button", { name: "Sound on" }).tap();
+  const tap = async (p: Page, square: string) =>
+    p.locator('[data-square="' + square + '"]').tap();
+  await tap(white, "e2");
+  await expect(white.locator(".target")).toHaveCount(2);
+  await tap(white, "d5");
+  await expect(white.locator(".selected")).toHaveCount(0);
+  await tap(white, "e2");
+  await tap(white, "e4");
+  await tap(black, "g8");
+  await tap(black, "f6");
+  await tap(white, "a2");
+  await tap(white, "a3");
+  await expect(white.locator('[data-square="f6"]')).toHaveAccessibleName(
+    "f6 fog",
+  );
+  const landingSeen = white.evaluate(
+    () =>
+      new Promise<string | undefined>((resolve) => {
+        const cell = document.querySelector<HTMLElement>('[data-square="e4"]')!;
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          resolve(cell.dataset.arrival);
+        });
+        observer.observe(cell, { attributeFilter: ["data-arrival"] });
+      }),
+  );
+  await tap(black, "f6");
+  await tap(black, "e4");
+  const landing = white.locator('[data-square="e4"]');
+  expect(await landingSeen).toBe("drop");
+  await expect(landing).toHaveAccessibleName("e4 fog");
+  await expect(landing.locator("img")).toHaveCount(0);
+  await white.close();
+  await black.close();
 });

@@ -1,3 +1,4 @@
+import { observeBoard, simpleMotion } from "./board-effects";
 import { Command, Subscription, UiSchema } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Layer, Schema as S, Stream, Queue } from "effect";
@@ -19,6 +20,7 @@ const Model = S.Struct({
   state: State,
   now: S.Number,
   setup: S.Boolean,
+  sound: S.Boolean,
   settings: Settings,
   selected: S.Int,
   promotion: S.Int,
@@ -35,6 +37,7 @@ const Msg = UiSchema.TaggedEnum({
   Tick: { now: S.Number },
   Frame: { frame: S.Int },
   Setup: {},
+  Sound: {},
   Settings: { settings: Settings },
   Create: {},
   Join: {},
@@ -101,12 +104,27 @@ const share = Command.make("Share", { args: { copy: S.Boolean } }, ({ copy }) =>
 
 function subscribe(publish: (msg: Msg) => void) {
   let audio: AudioContext | undefined;
-  function enableSound() {
-    if (typeof AudioContext === "undefined") return;
-    audio ??= new AudioContext();
-    void audio.resume();
+  const stopEffects = observeBoard(document.getElementById("app")!);
+  // Unlock Web Audio within the user's tap, including on mobile Safari.
+  function enableSound(event: MouseEvent) {
+    if (!(event.target instanceof Element)) return;
+    const toggle = event.target.closest(".sound");
+    if (!toggle) return;
+    if (toggle.getAttribute("aria-pressed") === "true") {
+      void audio?.close();
+      audio = undefined;
+      return;
+    }
+    try {
+      audio = new AudioContext();
+      void audio
+        .resume()
+        .catch(() => publish(Msg.Notice({ text: "Sound unavailable" })));
+    } catch {
+      publish(Msg.Notice({ text: "Sound unavailable" }));
+    }
   }
-  document.addEventListener("click", enableSound);
+  document.addEventListener("click", enableSound, true);
   let timer: number | undefined;
   const stop = start((state: ClientState) => {
     if (state.frames || state.status !== "connected")
@@ -125,18 +143,22 @@ function subscribe(publish: (msg: Msg) => void) {
       note.stop(audio.currentTime + 0.1);
     }
     const frames = state.frames;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = simpleMotion();
     function show(index: number) {
       publish(Msg.Frame({ frame: index }));
       if (index < frames.length)
-        timer = window.setTimeout(() => show(index + 1), reduced ? 300 : 130);
+        timer = window.setTimeout(
+          () => show(index + 1),
+          reduced || index === frames.length - 1 ? 300 : 145,
+        );
     }
     if (frames.length) show(reduced ? frames.length - 1 : 0);
   });
   return () => {
     stop();
     window.clearTimeout(timer);
-    document.removeEventListener("click", enableSound);
+    stopEffects();
+    document.removeEventListener("click", enableSound, true);
     void audio?.close();
   };
 }
@@ -165,9 +187,9 @@ const ticker = Subscription.make(
 );
 
 const shapes: Record<string, string> = {
-  p: '<path d="M16 37Q22 31 21 23A8 8 0 1 1 29 23Q28 31 34 37Z"/>',
-  r: '<path d="M14 37L17 19 12 16V7H18V12H22V7H28V12H32V7H38V16L33 19 36 37Z M17 19H33"/>',
-  n: '<path d="M12 37Q14 31 22 25L25 19 16 25Q9 28 8 21L17 10 17 4 24 8Q39 9 37 37Z"/><circle cx="19" cy="15" r="1" fill="currentColor"/>',
+  p: '<path d="M14 37Q21 32 21 24A8 8 0 1 1 29 24Q29 32 36 37Z M19 25H31"/>',
+  r: '<path d="M14 37L17 19 12 16V7H18V12H22V7H28V12H32V7H38V16L33 19 36 37Z M17 19H33 M16 23H34"/>',
+  n: '<path d="M12 37Q14 31 22 25L25 19 16 25Q9 28 8 21L17 10 17 4 24 8Q40 8 38 37Z M26 10Q35 15 34 28"/><circle cx="19" cy="15" r="1" fill="currentColor"/>',
   b: '<path d="M13 37Q21 31 18 27Q7 20 25 6Q43 20 32 27Q29 31 37 37Z M18 27H32 M30 11L24 20"/><circle cx="25" cy="6" r="3"/>',
   q: '<path d="M14 36L8 13 18 23 25 8 32 23 42 13 36 36Z M14 30H36"/><circle cx="8" cy="12" r="3"/><circle cx="25" cy="8" r="3"/><circle cx="42" cy="12" r="3"/>',
   k: '<path d="M25 3V15M20 8H30 M14 36L10 22Q8 12 19 15L25 18 31 15Q42 12 40 22L36 36Z M14 30H36 M25 18V30"/>',
@@ -186,7 +208,7 @@ function piece(p: string) {
     color = white ? "#fffdf0" : "#172135",
     shape = shapes[p.toLowerCase()];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50" width="180" height="180">
- <defs><linearGradient id="g" x2="1" y2=".4"><stop stop-color="${color}"/><stop offset="1" stop-color="${white ? "#dfbd87" : "#594769"}"/></linearGradient></defs>
+ <defs><linearGradient id="g" x2="1" y2=".4"><stop stop-color="${color}"/><stop offset=".42" stop-color="${white ? "#fff0ce" : "#453955"}"/><stop offset=".8" stop-color="${white ? "#d6a469" : "#171628"}"/><stop offset="1" stop-color="${white ? "#f6daab" : "#594769"}"/></linearGradient></defs>
  <g fill="url(#g)" stroke="${ink}" color="${ink}" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
  ${shape}<path d="M13 36H37L41 43H9Z"/>
  <path stroke="#ad7229" d="M15 39.5H35"/><path fill="#f6bd54" stroke-width="1.3" d="M25 28l4 4-4 4-4-4Z"/>
@@ -222,6 +244,7 @@ const rules = (h: H) =>
     h.p(
       "Capture the king to win. There is no check or checkmate. Clocks keep running during disconnects.",
     ),
+    h.p("Artwork and mist by the Fog of War Chess project."),
   );
 const art = (h: H) =>
   h.div
@@ -357,6 +380,8 @@ function board(h: H, m: Model, s: Snapshot) {
     ? m.previous
     : (m.state.replay?.[m.step] ?? s.board ?? []);
   const passed = m.state.frames?.slice(0, m.frame) ?? [];
+  const prior = passed.at(-1);
+  const direction = s.color === "White" ? 1 : -1;
   const destinations = s.moves?.filter((move) => move.from === m.selected);
   const live =
     !current &&
@@ -365,6 +390,12 @@ function board(h: H, m: Model, s: Snapshot) {
     s.turn === s.color &&
     m.state.status === "connected";
   return h.div.class("board").children(
+    h.canvas.class("mist").attrs({
+      width: "320",
+      height: "320",
+      "aria-hidden": "true",
+      hidden: s.phase !== "playing" && !current ? "" : undefined,
+    }),
     Array.from({ length: 64 }, (_, pos) => {
       const i = s.color === "White" ? pos ^ 56 : pos ^ 7;
       const flash = current?.i === i;
@@ -374,6 +405,19 @@ function board(h: H, m: Model, s: Snapshot) {
           ? ""
           : cells[i];
       const sq = position(i);
+      const dx = prior ? direction * ((prior.i % 8) - (i % 8)) : 0;
+      const dy = prior ? direction * ((i >> 3) - (prior.i >> 3)) : 0;
+      // Never interpolate between disconnected fragments of movement vision.
+      const adjacent =
+        prior?.p === p && Math.max(Math.abs(dx), Math.abs(dy)) === 1;
+      const victim =
+        flash && cells[i] && cells[i] !== "?" && side(cells[i]) === s.color;
+      const arrival =
+        flash && adjacent
+          ? dx + "," + dy
+          : victim && p.toLowerCase() === "n" && !prior
+            ? "drop"
+            : undefined;
       const target = destinations?.find((move) => move.to === i);
       const label =
         p === "?"
@@ -398,6 +442,7 @@ function board(h: H, m: Model, s: Snapshot) {
             label +
             (target ? (target.capture ? " capture" : " destination") : ""),
           "data-square": sq,
+          "data-arrival": arrival,
         })
         .class(
           "cell",
@@ -412,6 +457,11 @@ function board(h: H, m: Model, s: Snapshot) {
         .children(
           pos % 8 === 0 && h.i(sq[1]),
           pos >= 56 && h.em(sq[0]),
+          victim &&
+            arrival &&
+            h.img
+              .attrs({ src: images[cells[i]], alt: "" })
+              .class("piece victim"),
           p && p !== "?" && icon(h, p),
         );
     }),
@@ -446,7 +496,9 @@ function play(h: H, m: Model, s: Snapshot, now: number) {
   }
   return h.section.class("match").children(
     h.header(
-      h.small(ended ? "Full replay" : "Fog of War Chess"),
+      h.small(
+        ended ? (m.step < 0 ? "Game over" : "Full replay") : "Fog of War Chess",
+      ),
       h.span(duration(s.settings.minutes)),
     ),
     h.h1
@@ -460,26 +512,6 @@ function play(h: H, m: Model, s: Snapshot, now: number) {
     !ended && player(mine),
     ended
       ? [
-          h.nav
-            .class("row")
-            .children(
-              button(
-                h,
-                "Previous",
-                Msg.Replay({ step: step - 1 }),
-                "",
-                step === 0,
-              ),
-              h.span("Move " + step + " / " + last),
-              button(
-                h,
-                "Next",
-                Msg.Replay({ step: step + 1 }),
-                "",
-                step === last,
-              ),
-            ),
-          h.p("Private replay available for seven days."),
           m.state.rematch
             ? h.a
                 .class("primary wide")
@@ -496,7 +528,38 @@ function play(h: H, m: Model, s: Snapshot, now: number) {
                 "primary wide",
                 s.requested,
               ),
-          home(h),
+          m.step >= 0 &&
+            h.div(
+              h.nav
+                .class("row")
+                .children(
+                  button(
+                    h,
+                    "Previous",
+                    Msg.Replay({ step: step - 1 }),
+                    "",
+                    step === 0,
+                  ),
+                  h.span("Move " + step + " / " + last),
+                  button(
+                    h,
+                    "Next",
+                    Msg.Replay({ step: step + 1 }),
+                    "",
+                    step === last,
+                  ),
+                ),
+              h.p("Private replay available for seven days."),
+            ),
+          h.details(
+            h.summary("More options"),
+            h.div
+              .class("row")
+              .children(
+                button(h, "Replay", Msg.Replay({ step: 0 })),
+                h.a.attr("href", "/").children("New invitation"),
+              ),
+          ),
         ]
       : [
           s.offer && s.offer !== mine
@@ -522,7 +585,14 @@ function play(h: H, m: Model, s: Snapshot, now: number) {
                   ),
                   button(h, "Resign", Msg.Resign()),
                 ),
-          rules(h),
+          h.div.class("tools").children(
+            h.button
+              .class("sound")
+              .attr("aria-pressed", m.sound ? "true" : "false")
+              .on("click", Msg.Sound())
+              .children(m.sound ? "Sound on" : "Sound off"),
+            rules(h),
+          ),
           h.dialog
             .modal(m.resigning || m.promotion >= 0)
             .on("cancel", Msg.Cancel())
@@ -605,6 +675,7 @@ const App = Html.component({ name: "Chess", message: Msg, model: Model }).make({
     settings: { color: "Random", minutes: 0 },
     now: 0,
     setup: false,
+    sound: false,
     ...reset,
     notice: "",
     waiting: false,
@@ -636,6 +707,7 @@ const App = Html.component({ name: "Chess", message: Msg, model: Model }).make({
     },
     Tick: ($, { now }) => $.evolve({ now }),
     Frame: ($, { frame }) => $.evolve({ frame }),
+    Sound: ($) => $.evolve({ sound: !$.model.sound }),
     Setup: ($) => $.evolve({ setup: true }),
     Settings: ($, { settings }) => $.evolve({ settings }),
     Create: ($) => $.run(create.make({ settings: $.model.settings })),

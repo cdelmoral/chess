@@ -263,23 +263,37 @@ header span {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: #ad7857;
+  background-color: #ae7952;
+  background-image:
+    repeating-linear-gradient(
+      176deg,
+      #65281309 0 1px,
+      transparent 1px 5px,
+      #fff2cf12 6px 7px,
+      transparent 8px 13px
+    ),
+    linear-gradient(110deg, #fff4c71a, transparent 60%, #3b140c15);
+  box-shadow: inset 0 0 8px #5523021c;
+  user-select: none;
+  -webkit-touch-callout: none;
   color: #301b18;
   opacity: 1;
 }
 .cell.light {
-  background: #f0d6a5;
+  background-color: #efd4a2;
 }
 .cell.fog {
-  background: #091e3638;
+  background: #091e3650;
+  box-shadow: none;
   color: #d5e9ef;
 }
 .cell.light.fog {
   background: #bcdaea0a;
 }
 .cell .piece {
-  width: 88%;
-  height: 88%;
+  width: 92%;
+  height: 92%;
+  pointer-events: none;
   position: absolute;
   filter: drop-shadow(0 2px 1px #28102155);
 }
@@ -314,22 +328,6 @@ header span {
   width: 80%;
   background: none;
   border: 3px solid #a63823;
-}
-.cell.flash .piece {
-  animation: appear 0.12s ease-out;
-}
-@keyframes appear {
-  from {
-    opacity: 0.4;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cell.flash .piece {
-    animation: none;
-  }
 }
 aside,
 dialog {
@@ -374,5 +372,79 @@ aside[role="status"] {
   }
   .match details {
     margin-top: 0;
+  }
+}
+.mist {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.fog::before {
+  content: "";
+  width: 14%;
+  aspect-ratio: 1;
+  background: #bee4f362;
+  clip-path: polygon(
+    50% 0,
+    62% 37%,
+    100% 50%,
+    62% 63%,
+    50% 100%,
+    38% 63%,
+    0 50%,
+    38% 37%
+  );
+}
+.cell.flash {
+  z-index: 1;
+}
+.cell .victim {
+  opacity: 0;
+}
+.tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 9px;
+}
+.tools details,
+.match details {
+  margin-top: 0;
+}
+.tools details[open] {
+  grid-column: 1 / -1;
+}
+.tools details[open] summary {
+  color: var(--gold);
+}
+summary,
+.sound {
+  min-height: 44px;
+  padding: 12px 4px;
+  touch-action: manipulation;
+}
+.sound {
+  color: var(--mist);
+  background: transparent;
+  border: none;
+  font: 14px system-ui;
+}
+.sound[aria-pressed="true"] {
+  color: var(--gold);
+}
+@media (max-height: 620px) {
+  header {
+    padding: 0 0 5px;
+  }
+  .player {
+    height: 38px;
+  }
+  .match .row {
+    margin: 6px 0;
+  }
+  .match h1 {
+    font-size: 24px;
+    margin: 6px 0;
   }
 }
