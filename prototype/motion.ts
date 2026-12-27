@@ -32,7 +32,9 @@ export function frame(index: number, t: number, now: number, drag?: Drag) {
   }
   const travel = clamp(t / 0.49),
     progress = travel * travel * (3 - 2 * travel);
-  const current = t === 1 ? after : before;
+  // Once the move lands, uncover the accepted contents with their square.
+  const landed = travel === 1;
+  const current = landed ? after : before;
   const fog: number[] = [];
   for (let i = 0; i < 64; i++) {
     const parity = (i + (i >> 3)) % 2;
@@ -48,10 +50,11 @@ export function frame(index: number, t: number, now: number, drag?: Drag) {
   }
   for (const [sq, p] of Object.entries(current.pieces)) {
     const i = +sq;
-    if (t < 1 && own && i === from) continue;
-    man(p, x(i), y(i), t < 1 && i === to ? 1 - clamp((t - 0.36) / 0.14) : 1);
+    if (!landed && own && i === from) continue;
+    const victim = !landed && i === to;
+    man(p, x(i), y(i), victim ? 1 - clamp((t - 0.36) / 0.13) : 1 - fog[i]);
   }
-  if (t < 1) {
+  if (!landed || (!own && t < 1)) {
     if (t === 0 && own) add("target", x(to), y(to));
     const a = own
       ? 1
