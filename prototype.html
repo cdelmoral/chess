@@ -1,0 +1,434 @@
+<!doctype html>
+<!-- Throwaway #10. Compare illustrated, fixed and orbit boards via ?variant=A|B|C. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Veil Chess · Board study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 35%,#223248,transparent 72%),#0b111d;color:#f9eed7;font:14px system-ui;min-height:100svh}
+main{margin:auto;width:min(100%,480px);padding:24px 12px calc(100px + env(safe-area-inset-bottom))}
+header,section,nav,label{display:flex;align-items:center;justify-content:space-between}
+h1{font:32px Georgia,serif;margin:0;letter-spacing:-1px}
+header,section{padding:0 6px}
+small{font:bold 10px system-ui;letter-spacing:2px;color:#ebc384;text-transform:uppercase}
+button{-webkit-tap-highlight-color:transparent;cursor:pointer;color:inherit;background:transparent;border:1px solid #ffffff30;border-radius:12px;font:600 13px system-ui;min-height:44px;padding:0 13px;touch-action:manipulation}
+button:active{background:#ffffff22}
+button:disabled{opacity:.4}
+#arts{margin:22px 4px 18px;background:#080e19aa;border:1px solid #ffffff16;border-radius:15px;padding:4px}
+#arts button{flex:1;border:none;color:#b5c2d5;padding:0}
+#arts [aria-pressed=true]{background:#37465a;color:white;box-shadow:0 2px 8px #0003}
+canvas{display:block;width:100%;max-width:calc(100svh - 390px - env(safe-area-inset-bottom));margin:auto;touch-action:none;filter:drop-shadow(0 12px 12px #0005)}
+#turn{font:22px Georgia,serif}
+#status{color:#c4cddd;line-height:1.6;min-height:24px;margin:0 6px 12px}
+#actions{gap:8px}
+#actions button{flex:1}
+label{gap:6px;font-size:13px;color:#d0d8e3;min-height:44px}
+input{accent-color:#efc487;width:18px;height:18px}
+footer{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(310px,94%);background:#f5dfb9;color:#1a2030;border-radius:40px;box-shadow:0 4px 24px #0006;display:flex;align-items:center;justify-content:space-between;padding:4px}
+footer button{font:28px Georgia,serif;border:none;width:52px}
+#mode{font-weight:700}
+#guide{color:#a9b7cd;font-size:13px;text-align:center;margin:16px 0 0}
+@media(max-height:800px){main{padding-top:10px}#arts{margin:8px 4px}#guide{margin-top:7px}canvas{max-width:calc(100svh - 375px - env(safe-area-inset-bottom));margin:auto}}
+@media(max-height:660px){small{display:none}main{padding-top:4px}h1{font-size:25px}#arts{margin:3px 4px;padding:2px}#status{margin-bottom:3px;font-size:12px}canvas{max-width:min(100%,max(245px,calc(100svh - 289px - env(safe-area-inset-bottom))))}footer{bottom:calc(5px + env(safe-area-inset-bottom))}#guide{display:none}}
+</style>
+<main>
+<header><div><small>☾ &nbsp; Board study &nbsp; / &nbsp; 01</small><h1>Veil Chess</h1></div><button id="reset">↺ &nbsp; Reset</button></header>
+<nav id="arts"><button>Medieval</button><button>Low-poly</button><button>Minimal</button></nav>
+<section><strong id="turn"></strong><label><input id="reduce" type="checkbox">Reduce motion</label></section>
+<canvas width="1200" height="1200" aria-label="Chessboard. Tap a piece, then a marked square."></canvas>
+<div id="status" aria-live="polite"></div>
+<section id="actions"><button id="undo">Undo</button><button id="flip">Switch side</button><button id="home" hidden>Recenter</button></section>
+<p id="guide"></p>
+</main>
+<footer><button aria-label="Previous view">‹</button><span id="mode"></span><button aria-label="Next view">›</button></footer>
+<script>
+/* Rules and silhouettes adapted from the shared-device prototype. */
+const rules = (() => {
+  const file = i => i % 8, rank = i => Math.floor(i / 8)
+  const square = i => 'abcdefgh'[file(i)] + (1 + rank(i))
+  const index = s => 'abcdefgh'.indexOf(s[0]) + 8 * (s[1]-1)
+  const side = p => p === p.toUpperCase() ? 'White' : 'Black'
+  const other = c => c === 'White' ? 'Black' : 'White'
+  const straight = [[1,0],[-1,0],[0,1],[0,-1]]
+  const diagonal = [[1,1],[1,-1],[-1,1],[-1,-1]]
+  const around = straight.concat(diagonal)
+  const jumps = diagonal.flatMap(([x,y]) => [[2*x,y],[x,2*y]])
+  function offset(i,x,y) {
+    const a=file(i)+x, b=rank(i)+y
+    return a>=0 && a<8 && b>=0 && b<8 ? a+8*b : -1
+  }
+  function initial(mode) {
+    const b=Array(64).fill('')
+    if (!mode) {
+      ;[...'RNBQKBNRPPPPPPPP'].forEach((p,i)=>{
+        b[i]=p
+        b[i^56]=p.toLowerCase()
+      })
+    } else {
+      const setups = [null,'Ke1 Pa2 kh8 nf3','Ka1 Rd4 pd7 qd8 kh8','Ka1 Pe2 pd4 kh8']
+      for(const [p,x,y] of setups[mode].split(' ')) b[index(x+y)]=p
+    }
+    return {b,turn:'White',rights:mode?'':'KQkq',ep:-1,quiet:0,lost:[],result:''}
+  }
+  function view(s,c) {
+    const seen=new Set(), moves=[], {b}=s
+    b.forEach((p,from)=>{
+      if(!p || side(p)!==c) return
+      const t=p.toLowerCase()
+      seen.add(from)
+      for(const [x,y] of around) {
+        const i=offset(from,x,y)
+        if(i>=0) seen.add(i)
+      }
+      function add(to,extra={}) {
+        if(to<0) return
+        seen.add(to)
+        if(!b[to] || side(b[to])!==c)
+          moves.push({from,to,victim:b[to]?to:-1,...extra})
+      }
+      if(t==='p') {
+        const dy=c==='White'?1:-1
+        const one=offset(from,0,dy)
+        if(one>=0 && !b[one]) {
+          add(one)
+          if(rank(from)===(dy===1?1:6)) {
+            const two=offset(from,0,2*dy)
+            seen.add(two)
+            if(!b[two]) add(two)
+          }
+        }
+        for(const dx of [-1,1]) {
+          const i=offset(from,dx,dy)
+          if(i<0) continue
+          if(b[i]) add(i)
+          else if(c===s.turn && i===s.ep) add(i,{victim:i-8*dy})
+        }
+        return
+      }
+      if(t==='k') {
+        for(const sign of [-1,1]) {
+          const right=sign===1?'K':'Q'
+          if(!s.rights.includes(c==='White'?right:right.toLowerCase())) continue
+          const rook=from+(sign===1?3:-4)
+          if(!b[from+sign] && !b[from+2*sign] && (sign===1 || !b[from-3]))
+            add(from+2*sign,{rook})
+        }
+      }
+      const dirs=t==='n'?jumps:t==='b'?diagonal:t==='r'?straight:around
+      for(const [x,y] of dirs) {
+        for(let i=offset(from,x,y);i>=0;i=offset(i,x,y)) {
+          add(i)
+          if(b[i] || t==='n' || t==='k') break
+        }
+      }
+    })
+    return {seen,moves}
+  }
+  function key(s) {
+    const ep=s.ep>=0 && view(s,s.turn).moves.some(m=>m.victim>=0 && m.to===s.ep)
+    return JSON.stringify([s.b,s.turn,s.rights,ep?s.ep:-1])
+  }
+  function promote(s,m) {
+    return s.b[m.from].toLowerCase()==='p' && [0,7].includes(rank(m.to))
+      && s.b[m.to].toLowerCase()!=='k'
+  }
+  function play(history,m,choice) {
+    const s=history.at(-1), b=s.b.slice(), {from,to,victim,rook}=m
+    const p=b[from], taken=b[victim], pawn=p.toLowerCase()==='p'
+    b[from]=''
+    if(taken) b[victim]=''
+    b[to]=promote(s,m)?(s.turn==='White'?choice.toUpperCase():choice):p
+    if(rook!==undefined) {
+      b[(from+to)/2]=b[rook]
+      b[rook]=''
+    }
+    let rights=s.rights
+    for(const [i,r] of [[0,'Q'],[4,'KQ'],[7,'K'],[56,'q'],[60,'kq'],[63,'k']])
+      if(from===i || to===i) for(const ch of r) rights=rights.replace(ch,'')
+    const turn=other(s.turn)
+    const next={b,turn,rights,ep:pawn && Math.abs(to-from)===16?(to+from)/2:-1,
+      quiet:pawn||taken?0:s.quiet+1,lost:taken?[...s.lost,taken]:s.lost,m,result:''}
+    if(taken?.toLowerCase()==='k') next.result=s.turn+' wins by king capture'
+    else if(b.filter(Boolean).length===2) next.result='Draw · bare kings'
+    else if(!view(next,turn).moves.length) next.result='Draw · no legal moves'
+    else if(next.quiet>=100) next.result='Draw · 50 moves'
+    else {
+      const k=key(next)
+      if(history.filter(h=>key(h)===k).length>=2) next.result='Draw · repetition'
+    }
+    return next
+  }
+  return {initial,view,play,side,other,square,index}
+})()
+const $=id=>document.getElementById(id)
+const names={k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'}
+const shapes={
+  p:'<path d="M16 37Q22 31 21 23A8 8 0 1 1 29 23Q28 31 34 37Z"/>',
+  r:'<path d="M14 37L17 19 12 16V7H18V12H22V7H28V12H32V7H38V16L33 19 36 37Z M17 19H33"/>',
+  n:'<path d="M12 37Q14 31 22 25L25 19 16 25Q9 28 8 21L17 10 17 4 24 8Q39 9 37 37Z"/><circle cx="19" cy="15" r="1" fill="currentColor"/>',
+  b:'<path d="M13 37Q21 31 18 27Q7 20 25 6Q43 20 32 27Q29 31 37 37Z M18 27H32 M30 11L24 20"/><circle cx="25" cy="6" r="3"/>',
+  q:'<path d="M14 36L8 13 18 23 25 8 32 23 42 13 36 36Z M14 30H36"/><circle cx="8" cy="12" r="3"/><circle cx="25" cy="8" r="3"/><circle cx="42" cy="12" r="3"/>',
+  k:'<path d="M25 3V15M20 8H30 M14 36L10 22Q8 12 19 15L25 18 31 15Q42 12 40 22L36 36Z M14 30H36 M25 18V30"/>'
+}
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d')
+const query=new URLSearchParams(location.search)
+let variant=Math.max(0,['A','B','C'].indexOf(query.get('variant')))
+let art=Math.max(0,['medieval','poly','minimal'].indexOf(query.get('art')))
+const palettes=[
+ ['#f1d6a7','#a57450','#28364a','#172134','#ddb36c'],
+ ['#b6ded0','#51978f','#26364e','#19233c','#69f6df'],
+ ['#edf0ed','#a1acb8','#384251','#242e3e','#ffffff']
+]
+const images={}
+function illustration(p){
+ const key=art+p
+ if(images[key])return images[key]
+ const white=rules.side(p)==='White', ink=white?'#201b24':'#fff2d3'
+ const color=white?'#fffdf0':'#172135'
+ let shape=shapes[p.toLowerCase()]
+ if(art===1)shape=({
+   p:'<path d="M14 37L21 24 15 16 20 7H30L35 16 29 24 36 37Z"/>',
+   n:'<path d="M11 37L26 18 13 25 7 20 19 6 33 10 39 37Z M19 13H22"/>',
+   b:'<path d="M13 37L20 26 12 18 25 4 38 18 30 26 37 37Z M30 10L23 19"/>',
+   k:'<path d="M25 3V16M19 8H31M14 36L9 20 17 14 25 19 33 14 41 20 36 36Z"/>'
+ })[p.toLowerCase()]||shape
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50" width="180" height="180">
+ <defs><linearGradient id="g" x2="1" y2=".4"><stop stop-color="${color}"/><stop offset="1" stop-color="${white?'#dfbd87':'#594769'}"/></linearGradient></defs>
+ <g fill="${art===0?'url(#g)':color}" stroke="${ink}" color="${ink}" stroke-width="2.3" stroke-linejoin="${art===1?'miter':'round'}" stroke-linecap="round">
+ ${shape}<path d="M13 36H37L41 43H9Z"/>
+ ${art===0?'<path stroke="#ad7229" d="M15 39.5H35"/><path fill="#f6bd54" stroke-width="1.3" d="M25 28l4 4-4 4-4-4Z"/>':''}
+ ${art===1?'<path d="M16 35L27 22L34 35Z" stroke="none" fill="#33acaa" opacity=".55"/>':''}
+ </g></svg>`
+ const img=new Image()
+ img.onload=()=>draw()
+ img.src='data:image/svg+xml,'+encodeURIComponent(svg)
+ return images[key]=img
+}
+let game,side,selected,angle,elevation,transition,gesture,notice
+const current=()=>game.at(-1)
+const visible=()=>rules.view(current(),side)
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+$('reduce').checked=motion.matches
+motion.onchange=()=>{$('reduce').checked=motion.matches;refresh()}
+$('reduce').onchange=refresh
+function center(){angle=0;elevation=.92}
+function reset(){
+ const s=rules.initial(2)
+ s.b.fill('')
+ for(const [p,x,y] of 'Ra1 Nb1 Bc1 Qd1 Ke1 Bf1 Pa2 Pb2 Pc3 Rd4 Ne4 Pf2 Pg2 Ph2 ra8 bc8 qd8 kg8 rf8 pa7 pb6 pc6 pd7 ne6 pf7 pg7 ph7 bg4'.split(' '))s.b[rules.index(x+y)]=p
+ game=[s];side='White';selected=-1;notice='';transition=null;center();refresh()
+}
+function tap(i){
+ const s=current()
+ if(i<0||s.result)return
+ const {seen,moves}=visible()
+ const move=moves.find(m=>m.from===selected&&m.to===i)
+ notice=''
+ if(move){
+   game.push(rules.play(game,move,'q'))
+   selected=-1
+   transition={seen,start:performance.now()}
+   notice='Move played. Switch sides to reply.'
+ }else if(side!==s.turn)notice='Switch sides to play '+s.turn+'.'
+ else if(seen.has(i)&&s.b[i]&&rules.side(s.b[i])===side)selected=selected===i?-1:i
+ else notice=selected>=0?'Choose a marked square.':'Select a '+side.toLowerCase()+' piece.'
+ refresh()
+}
+function refresh(){
+ const s=current(), {moves}=visible(), targets=moves.filter(m=>m.from===selected)
+ $('turn').textContent=side+'’s view'
+ $('status').textContent=s.result||notice||(selected<0? s.turn+' to move · Tap a piece':names[s.b[selected].toLowerCase()]+' on '+rules.square(selected)+' · '+targets.length+' legal '+(targets.length===1?'move':'moves'))
+ $('undo').disabled=game.length===1
+ $('home').hidden=variant!==2
+ $('guide').textContent=variant===2?'Drag to orbit or tilt · Tap the base to select':'●  Move   ·   ◯  Capture   ·   ✦  Fog'
+ $('mode').textContent=['A · Illustrated 2D','B · Fixed 2.5D','C · Orbit 3D'][variant]
+ Array.from($('arts').children).forEach((el,i)=>el.setAttribute('aria-pressed',i===art))
+ query.set('variant','ABC'[variant]);query.set('art',['medieval','poly','minimal'][art])
+ history.replaceState(null,'','?'+query)
+ draw()
+}
+function cycle(d){variant=(variant+d+3)%3;refresh()}
+document.querySelectorAll('footer button').forEach((el,i)=>el.onclick=()=>cycle(i?1:-1))
+document.onkeydown=e=>{
+ if(!e.target.matches('input,textarea,[contenteditable]')&&['ArrowLeft','ArrowRight'].includes(e.key))cycle(e.key==='ArrowLeft'?-1:1)
+}
+Array.from($('arts').children).forEach((el,i)=>el.onclick=()=>{art=i;refresh()})
+$('reset').onclick=reset
+$('home').onclick=()=>{center();refresh()}
+$('flip').onclick=()=>{side=rules.other(side);selected=-1;notice='';transition=null;refresh()}
+$('undo').onclick=()=>{game.pop();side=current().turn;selected=-1;notice='';transition=null;refresh()}
+
+// World coordinates are measured in squares. The same projected polygons drive picking.
+const {cos,sin,PI}=Math
+let tiles=[],project
+function camera(){
+ const a=variant===2?angle:0, tilt=[PI/2,1.02,elevation][variant]
+ function raw(x,z,h=0){
+   const u=x*cos(a)-z*sin(a), v=x*sin(a)+z*cos(a)
+   const depth=v*cos(tilt)+h*sin(tilt)
+   const scale=variant===2?15/(15-depth):1
+   return [u*scale,(v*sin(tilt)-h*cos(tilt))*scale,depth]
+ }
+ const corners=[-4.22,4.22].flatMap(x=>[-4.22,4.22].map(z=>raw(x,z)))
+ const bounds=[0,1].map(i=>corners.map(p=>p[i]))
+ const [w,h]=bounds.map(v=>Math.max(...v)-Math.min(...v))
+ const scale=985/Math.max(w,h)
+ const [cx,cy]=bounds.map(v=>(Math.max(...v)+Math.min(...v))/2)
+ project=(...args)=>{const [x,y,d]=raw(...args);return [500+(x-cx)*scale,500+(y-cy)*scale,d]}
+}
+function path(points){
+ const p=new Path2D()
+ points.forEach(([x,y],i)=>i?p.lineTo(x,y):p.moveTo(x,y))
+ p.closePath();return p
+}
+function paint(p,color,edge,width=1){
+ ctx.fillStyle=color;ctx.fill(p)
+ if(edge){ctx.strokeStyle=edge;ctx.lineWidth=width;ctx.stroke(p)}
+}
+function tile(x,z,r=.5,h=0){
+ return path([[-r,-r],[r,-r],[r,r],[-r,r]].map(([a,b])=>project(x+a,z+b,h)))
+}
+function disc(x,z,r,h=0){
+ return path(Array.from({length:36},(_,i)=>project(x+r*cos(i*PI/18),z+r*sin(i*PI/18),h)))
+}
+function text(t,[x,y],color,size){
+ ctx.fillStyle=color;ctx.font='bold '+size+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,x,y)
+}
+// Revolved profiles, crown battlements and an extruded horse head.
+function model(x,z,p){
+ const type=p.toLowerCase(), white=p===p.toUpperCase(), faces=[]
+ const n=[20,6,24][art], trim=art===0?[227,159,63]:art===1?[35,172,162]:null
+ const body=white?[255,248,224]:[43,51,72]
+ const base=art===2?[[.29,0],[.29,.08],[.15,.1]]:[[.36,0],[.36,.07],[.31,.14],[.32,.18],[.23,.2]]
+ const neck={p:.37,r:.53,n:.28,b:.58,q:.68,k:.7}[type]
+ const profile=[...base,[type==='r'?.22:.13,neck-.08],[.24,neck],[.2,neck+.05]]
+ if(type==='p')profile.push([.17,.48],[.18,.56],[.12,.65],[0,.69])
+ if(type==='b')profile.push([.25,.71],[.21,.81],[.035,1.1],[0,1.12])
+ if(type==='r')profile.push([.32,.6],[.32,.73],[0,.73])
+ if(type==='q'||type==='k')profile.push([.29,.91],[.18,1],[0,1])
+ function face(vertices,color,light){
+   const points=vertices.map(([u,v,h])=>project(x+u,z+v,h))
+   const depth=points.reduce((a,b)=>a+b[2],0)/points.length
+   const fill='rgb('+color.map(c=>Math.min(255,c*light+Math.max(0,light-.85)*38)).join(',')+')'
+   faces.push({points,depth,fill})
+ }
+ function ring(i,[r,h]){return [r*cos(i*2*PI/n),r*sin(i*2*PI/n),h]}
+ for(let j=1;j<profile.length;j++){
+   const a=profile[j-1],b=profile[j]
+   for(let i=0;i<n;i++){
+     const t=(i+.5)*2*PI/n
+     const light=b[1]===a[1]?1.05:.77-.32*cos(t)-.08*sin(t)+(a[0]-b[0])*.48
+     face([ring(i,a),ring(i+1,a),ring(i+1,b),ring(i,b)],trim&&(j===3||j===7)?trim:body,light)
+   }
+ }
+ function extrude(poly,front,back,color){
+   const side=v=>poly.map(([u,h])=>[u,v,h])
+   const a=side(front),b=side(back)
+   face(a,color,1);face(b,color,.74)
+   a.forEach((v,i)=>{const j=(i+1)%a.length;face([v,a[j],b[j],b[i]],color,.68+.38*(i%2))})
+ }
+ function block(u,v,h,w,d,height,color){
+   extrude([[u-w,h],[u+w,h],[u+w,h+height],[u-w,h+height]],v+d,v-d,color)
+ }
+ const detail=white?[85,51,31]:[254,222,147]
+ if(type==='b'){
+   extrude([[-.13,.77],[-.06,.73],[.13,.95],[.06,1.01]],.18,.14,detail)
+ }
+ if(type==='k'){
+   block(0,0,.98,.065,.065,.39,detail)
+   block(0,0,1.18,.2,.055,.1,detail)
+ }
+ if(type==='q'||type==='r')for(let i=0;i<6;i++){
+   const a=i*PI/3
+   block(.231*cos(a),.231*sin(a),type==='q'?.9:.72,.07,.07,type==='q'?.24:.13,type==='q'&&trim||body)
+ }
+ if(type==='n'){
+   extrude([[-.26,.27],[-.04,.68],[-.32,.56],[-.41,.7],[-.17,.97],[-.16,1.15],[.03,1.02],[.2,.91],[.31,.27]],.13,-.13,body)
+   block(-.13,.14,.83,.035,.013,.055,white?[30,30,40]:[255,224,147])
+ }
+ faces.sort((a,b)=>a.depth-b.depth)
+ for(const f of faces)paint(path(f.points),f.fill,f.fill,.85)
+}
+let frame
+function draw(){
+ cancelAnimationFrame(frame)
+ ctx.setTransform(1.2,0,0,1.2,0,0);ctx.clearRect(0,0,1000,1000)
+ camera()
+ const s=current(),{seen,moves}=visible(),palette=palettes[art]
+ const targets=moves.filter(m=>m.from===selected)
+ const progress=transition&&!$('reduce').checked?Math.min(1,(performance.now()-transition.start)/420):1
+ if(progress===1)transition=null
+ else frame=requestAnimationFrame(draw)
+ paint(tile(0,0,4.12,-.14),'#0a101c',palette[4],3)
+ paint(tile(0,0,4.12),'#162133',palette[4],4)
+ paint(tile(0,0,4.035),'#162133',palette[4],1.6)
+ tiles=[]
+ for(let i=0;i<64;i++){
+   const j=side==='White'?i:63-i,x=j%8-3.5,z=3.5-Math.floor(j/8)
+   const shape=tile(x,z),point=project(x,z), parity=(j%8+Math.floor(j/8))%2
+   const fog=!seen.has(i)&&!s.result, target=targets.find(m=>m.to===i)
+   const light=palette[1-parity],dark=palette[3-parity]
+   paint(shape,fog?dark:light,fog?dark:light,1)
+   if(transition&&transition.seen.has(i)===fog){
+     ctx.globalAlpha=1-progress;paint(shape,fog?light:dark);ctx.globalAlpha=1
+   }
+   if(fog){
+     if(art===0){
+       const [u,v]=point
+       const mist=ctx.createRadialGradient(u-18,v+24,0,u,v,83)
+       mist.addColorStop(0,'#849abc33');mist.addColorStop(1,'#65749200')
+       paint(shape,mist)
+     }
+     text('✦',point,'#a9bed080',art===2?12:21)
+   }
+   if(i===selected)paint(tile(x,z,.46),'#ffc34a99','#fff0a5',7)
+   if(x===-3.5)text(rules.square(i)[1],project(x-.35,z-.32),fog?'#a0b1cb':'#232737aa',22)
+   if(z===3.5)text(rules.square(i)[0],project(x+.34,z+.34),'#232737bb',22)
+   tiles.push({i,x,z,shape,point,p:fog?'':s.b[i],capture:target?.victim>=0})
+ }
+ tiles.sort((a,b)=>a.point[2]-b.point[2])
+ for(const {x,z,point:[u,v],p} of tiles){
+   if(!p)continue
+   if(!variant){
+     const image=illustration(p)
+     if(image.naturalWidth)ctx.drawImage(image,u-55,v-55,110,110)
+   }else{
+     paint(disc(x+.045,z,.385),'#13132488')
+     model(x,z,p)
+   }
+ }
+ // A tall piece on the near rank must never cover a legal destination.
+ for(const {to,victim} of targets)if(victim<0){
+   const {x,z}=tiles.find(t=>t.i===to)
+   paint(disc(x,z,.135),'#093e40','#99ffe2',4)
+ }
+ for(const {x,z,capture} of tiles)if(capture){
+   const ring=disc(x,z,.45)
+   paint(ring,'transparent','#672323',12);paint(ring,'transparent','#ff9075',7)
+ }
+}
+canvas.onpointerdown=e=>{
+ if(gesture)return
+ canvas.setPointerCapture(e.pointerId)
+ gesture={id:e.pointerId,x:e.clientX,y:e.clientY,angle,elevation}
+}
+canvas.onpointermove=e=>{
+ if(gesture?.id!==e.pointerId)return
+ const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y
+ if(Math.hypot(dx,dy)>7)gesture.drag=true
+ if(gesture.drag&&variant===2){
+   angle=gesture.angle-dx*.009
+   elevation=Math.max(.52,Math.min(1.48,gesture.elevation+dy*.007))
+   draw()
+ }
+}
+canvas.onpointerup=e=>{
+ if(gesture?.id!==e.pointerId)return
+ const {left,top,width}=canvas.getBoundingClientRect()
+ const x=(e.clientX-left)*canvas.width/width,y=(e.clientY-top)*canvas.height/width
+ if(!gesture.drag)tap(tiles.find(t=>ctx.isPointInPath(t.shape,x,y))?.i??-1)
+ gesture=null
+}
+canvas.onlostpointercapture=e=>{if(gesture?.id===e.pointerId)gesture=null}
+reset()
+</script>
