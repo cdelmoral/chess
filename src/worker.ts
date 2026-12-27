@@ -1,3 +1,4 @@
+import { closeCode } from "./protocol";
 import { DurableObject } from "cloudflare:workers";
 import { Effect, Schema } from "effect";
 import { Command, Settings, type Seat } from "./protocol";
@@ -134,7 +135,7 @@ export class Game extends DurableObject<Env> {
           "INSERT INTO positions VALUES (?,?,?)",
           s.revision,
           key(s.position),
-          JSON.stringify(s.position.b),
+          JSON.stringify(s.position.board),
         );
       if (command)
         this.sql.exec(
@@ -154,7 +155,7 @@ export class Game extends DurableObject<Env> {
     advance(game.s, now);
     if (game.s.phase === "expired" || game.s.phase === "cancelled") {
       for (const socket of this.ctx.getWebSockets())
-        socket.close(4002, game.s.phase);
+        socket.close(closeCode.ended, game.s.phase);
       this.sql.exec(
         "DELETE FROM game; DELETE FROM positions; DELETE FROM accepted",
       );
@@ -191,7 +192,10 @@ export class Game extends DurableObject<Env> {
       if (seat) return Response.json({ status: "seated" });
       if (game.guest) return Response.json({ status: "full" });
       if (!url.pathname.endsWith("/join"))
-        return Response.json({ status: "preview", settings: game.s.settings });
+        return Response.json(
+          { status: "preview", settings: game.s.settings },
+          { headers: headers(token ?? crypto.randomUUID()) },
+        );
       join(game.s, now, randomColor());
       game.guest = token ?? crypto.randomUUID();
       this.save(game);
@@ -212,10 +216,11 @@ export class Game extends DurableObject<Env> {
       game.tabs[seat] !== tab
     ) {
       server.accept();
-      server.close(4001, "inactive");
+      server.close(closeCode.inactive, "inactive");
       return response;
     }
-    for (const old of this.ctx.getWebSockets(seat)) old.close(4001, "inactive");
+    for (const old of this.ctx.getWebSockets(seat))
+      old.close(closeCode.inactive, "inactive");
     game.tabs[seat] = tab;
     server.serializeAttachment({ seat, tab });
     this.ctx.acceptWebSocket(server, [seat]);
@@ -314,7 +319,7 @@ export class Game extends DurableObject<Env> {
       game.guest = null;
       delete game.tabs.guest;
       for (const guest of this.ctx.getWebSockets("guest"))
-        guest.close(4003, "left");
+        guest.close(closeCode.left, "left");
     }
     if (s.rematch && !game.next)
       game.next = { id: crypto.randomUUID(), at: now, ready: false };

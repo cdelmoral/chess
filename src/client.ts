@@ -2,7 +2,13 @@ import { Command, Subscription, UiSchema } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Layer, Schema as S, Stream, Queue } from "effect";
 import { createGame, joinGame, send, start, takeControl } from "./network";
-import { Action, Settings, type Snapshot, type ClientState } from "./protocol";
+import {
+  disconnectGrace,
+  Action,
+  Settings,
+  type Snapshot,
+  type ClientState,
+} from "./protocol";
 
 // The network layer decodes the server payload before it reaches the component.
 const State = S.declare<ClientState>(
@@ -21,6 +27,7 @@ const Model = S.Struct({
   notice: S.String,
   waiting: S.Boolean,
   frame: S.Int,
+  previous: S.Array(S.String),
 });
 type Model = typeof Model.Type;
 const Msg = UiSchema.TaggedEnum({
@@ -102,7 +109,8 @@ function subscribe(publish: (msg: Msg) => void) {
   document.addEventListener("click", enableSound);
   let timer: number | undefined;
   const stop = start((state: ClientState) => {
-    window.clearTimeout(timer);
+    if (state.frames || state.status !== "connected")
+      window.clearTimeout(timer);
     publish(Msg.Received({ state, now: Date.now() }));
     if (state.status !== "connected" || !state.frames) return;
     // Use the same cue even when a move is entirely in fog.
@@ -275,7 +283,7 @@ function clock(ms: number) {
 }
 function offline(h: H, m: Model, s: Snapshot, now: number) {
   if (s.opponentOfflineSince === null || s.phase === "ended") return null;
-  const left = s.opponentOfflineSince + 120000 - now;
+  const left = s.opponentOfflineSince + disconnectGrace - now;
   return h.aside(
     h.strong("Opponent disconnected"),
     left > 0
@@ -344,10 +352,15 @@ function lobby(h: H, m: Model, s: Snapshot, now: number) {
 }
 
 function board(h: H, m: Model, s: Snapshot) {
-  const cells = m.state.replay?.[m.step] ?? s.board ?? [];
   const current = m.state.frames?.[m.frame];
+  const cells = current
+    ? m.previous
+    : (m.state.replay?.[m.step] ?? s.board ?? []);
+  const passed = m.state.frames?.slice(0, m.frame) ?? [];
   const destinations = s.moves?.filter((move) => move.from === m.selected);
   const live =
+    !current &&
+    !m.state.pending &&
     s.phase === "playing" &&
     s.turn === s.color &&
     m.state.status === "connected";
@@ -355,7 +368,11 @@ function board(h: H, m: Model, s: Snapshot) {
     Array.from({ length: 64 }, (_, pos) => {
       const i = s.color === "White" ? pos ^ 56 : pos ^ 7;
       const flash = current?.i === i;
-      const p = flash ? current.p : cells[i];
+      const p = flash
+        ? current.p
+        : passed.some((f) => f.i === i) && current
+          ? ""
+          : cells[i];
       const sq = position(i);
       const target = destinations?.find((move) => move.to === i);
       const label =
@@ -490,6 +507,7 @@ function play(h: H, m: Model, s: Snapshot, now: number) {
                   .children(
                     action(h, "Accept draw", "accept", "primary"),
                     action(h, "Decline", "decline"),
+                    button(h, "Resign", Msg.Resign()),
                   ),
               )
             : h.div
@@ -592,6 +610,7 @@ const App = Html.component({ name: "Chess", message: Msg, model: Model }).make({
     waiting: false,
     step: -1,
     frame: -1,
+    previous: [],
   }),
   update: {
     Received: ($, { state, now }) => {
@@ -601,13 +620,16 @@ const App = Html.component({ name: "Chess", message: Msg, model: Model }).make({
         before?.revision !== after?.revision ||
         before?.phase !== after?.phase ||
         state.status !== "connected";
+      // A connection or draw update may arrive during a visible capture.
+      const continuing = !changed && $.model.state.frames?.[$.model.frame];
       return $.evolve({
-        state,
+        state: continuing ? { ...state, frames: $.model.state.frames! } : state,
+        previous: changed ? (before?.board ?? []) : $.model.previous,
         now,
         notice: state.rejected
           ? "Action unavailable. Try again."
           : (state.error ?? ""),
-        frame: -1,
+        frame: continuing ? $.model.frame : state.frames?.length ? 0 : -1,
         waiting: after?.opponentOfflineSince != null && $.model.waiting,
         ...(changed ? reset : {}),
       });
@@ -640,7 +662,10 @@ const App = Html.component({ name: "Chess", message: Msg, model: Model }).make({
   view: (h, m) =>
     h.div(
       h.div
-        .attr("inert", m.state.status === "reconnecting" ? "" : undefined)
+        .attr(
+          "inert",
+          m.state.pending || m.state.status === "reconnecting" ? "" : undefined,
+        )
         .children(screen(h, m)),
       m.notice && h.aside.attr("role", "status").children(m.notice),
       m.state.status === "reconnecting" &&

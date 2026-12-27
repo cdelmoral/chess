@@ -1,3 +1,4 @@
+import { disconnectGrace } from "./protocol";
 import type { Action, Seat, Settings, Snapshot } from "./protocol.ts";
 import {
   initial,
@@ -156,7 +157,7 @@ export function snapshot(s: Session, seat: Seat, now: number): Snapshot {
   if (s.phase === "ended")
     return {
       ...common,
-      board: p.b,
+      board: p.board,
       result: p.result,
       requested: s.requested[seat],
       opponentRequested: s.requested[them],
@@ -166,7 +167,7 @@ export function snapshot(s: Session, seat: Seat, now: number): Snapshot {
     ...common,
     offer: s.offer,
     canOffer: !s.offer && !s.offeredSinceMove[color],
-    board: p.b.map((piece, i) => (seen.has(i) ? piece : "?")),
+    board: p.board.map((piece, i) => (seen.has(i) ? piece : "?")),
     moves:
       p.turn !== color
         ? []
@@ -193,7 +194,7 @@ export function disconnect(s: Session, seat: Seat, now: number) {
 
 function awayLongEnough(s: Session, seat: Seat, now: number) {
   const since = s.offline[seat];
-  return since !== null && now - since >= 2 * minute;
+  return since !== null && now - since >= disconnectGrace;
 }
 
 function lobbyAction(

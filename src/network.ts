@@ -1,3 +1,4 @@
+import { closeCode } from "./protocol";
 import { Schema } from "effect";
 import {
   Preview,
@@ -51,6 +52,8 @@ export function send(action: Action) {
   const data = JSON.stringify(command);
   sessionStorage.setItem(pendingKey, data);
   socket.send(data);
+  const { frames, ...rest } = state;
+  show({ ...rest, pending: true });
 }
 function reset() {
   generation++;
@@ -60,17 +63,26 @@ function reset() {
   return generation;
 }
 function reconnect(resume: boolean) {
-  show({ ...state, status: "reconnecting" });
+  const { frames, ...last } = state;
+  show({ ...last, status: "reconnecting" });
   retry = window.setTimeout(() => openGame(false, resume), delay);
   delay = Math.min(5000, delay * 2);
+}
+// Serialize the first cookie-setting responses across tabs of a new browser.
+function browserRequest(path: string, options: RequestInit) {
+  const request = () => fetch(path, options);
+  return navigator.locks
+    ? navigator.locks.request("fog-seat", request)
+    : request();
 }
 async function openGame(join = false, resume = false) {
   const attempt = reset();
   if (!resume) show({ status: "loading" });
   try {
-    const response = await fetch(endpoint + (join ? "/join" : ""), {
+    const response = await browserRequest(endpoint + (join ? "/join" : ""), {
       method: "POST",
     });
+    if (response.status === 404) return show({ status: "expired" });
     const preview = decodePreview(await response.json());
     if (attempt !== generation) return;
     if (preview.status === "preview") return show(preview);
@@ -92,15 +104,20 @@ async function openGame(join = false, resume = false) {
       }
       first = false;
       delay = 500;
-      show({ status: "connected", ...update, receivedAt: Date.now() });
+      show({
+        status: "connected",
+        ...update,
+        receivedAt: Date.now(),
+        pending: !!pending(),
+      });
     };
     ws.onclose = (e) => {
       if (ws !== socket) return;
-      if (e.code === 4001) return show({ status: "inactive" });
-      if (e.code === 4002 || e.code === 4003) {
+      if (e.code === closeCode.inactive) return show({ status: "inactive" });
+      if (e.code === closeCode.ended || e.code === closeCode.left) {
         sessionStorage.removeItem(pendingKey);
         if (e.reason === "cancelled") return show({ status: "cancelled" });
-        if (e.code === 4003) return location.replace("/");
+        if (e.code === closeCode.left) return location.replace("/");
         return show({ status: "expired" });
       }
       reconnect(true);
@@ -121,7 +138,7 @@ export function takeControl() {
 export async function createGame(settings: Settings) {
   show({ status: "loading" });
   try {
-    const response = await fetch("/api/create", {
+    const response = await browserRequest("/api/create", {
       method: "POST",
       body: JSON.stringify(settings),
     });

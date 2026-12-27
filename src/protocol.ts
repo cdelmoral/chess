@@ -1,4 +1,6 @@
 import { Schema as S } from "effect";
+export const disconnectGrace = 120_000;
+export const closeCode = { inactive: 4001, ended: 4002, left: 4003 } as const;
 export type Seat = "host" | "guest";
 const Color = S.Literals(["White", "Black"]);
 export const Settings = S.Struct({
@@ -92,6 +94,7 @@ export type ClientState = {
   settings?: Settings;
   error?: string;
   receivedAt?: number;
+  pending?: boolean;
 } & Partial<typeof Update.Type>;
 
 export const Command = S.Struct({

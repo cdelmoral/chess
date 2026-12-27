@@ -18,7 +18,7 @@ function square(name: string) {
 function position(pieces: string, turn: Color = "White"): Position {
   const b = Array<string>(64).fill("");
   for (const piece of pieces.split(" ")) b[square(piece.slice(1))] = piece[0];
-  return { ...initial(), b, rights: "", turn };
+  return { ...initial(), board: b, rights: "", turn };
 }
 
 test("each player sees only their half at the opening", () => {
@@ -58,7 +58,7 @@ test("movement vision stops at the first blocker even on a pawn double step", ()
   assert.ok(view(pawn, "White").seen.has(square("e4")));
   assert.ok(!view(pawn, "Black").seen.has(square("e2")));
   assert.ok(!legal(pawn, "e2e4"));
-  pawn.b[square("e3")] = "p";
+  pawn.board[square("e3")] = "p";
   assert.ok(!view(pawn, "White").seen.has(square("e4")));
 });
 
@@ -68,14 +68,14 @@ test("king capture ends play even on the promotion rank", () => {
   assert.ok(m);
   assert.equal(promote(s, m), false);
   assert.equal(advance(s, "b7a8").result, "White wins by king capture");
-  assert.equal(s.b[square("a8")], "k");
+  assert.equal(s.board[square("a8")], "k");
 });
 
 test("available en passant changes repetition identity for one reply only", () => {
   const s = advance(position("Ka1 Pe2 pd4 kh8"), "e2e4");
   assert.notEqual(key(s), key({ ...s, ep: -1 }));
   const captured = advance(s, "d4e3");
-  assert.equal(captured.b[square("e4")], "");
+  assert.equal(captured.board[square("e4")], "");
   assert.deepEqual(captured.lost, ["P"]);
   assert.ok(!legal(advance(advance(s, "h8g8"), "a1b1"), "d4e3"));
   const opening = advance(initial(), "e2e4");
@@ -104,7 +104,7 @@ test("a wholly unseen promotion discloses neither the move nor the choice", () =
   const s = position("Ka1 Pb7 kh8");
   for (const choice of ["q", "r", "b", "n"]) {
     const next = advance(s, "b7b8", choice);
-    assert.equal(next.b[square("b8")], choice.toUpperCase());
+    assert.equal(next.board[square("b8")], choice.toUpperCase());
     assert.deepEqual(frames(s, next), []);
   }
 });
@@ -112,7 +112,7 @@ test("a wholly unseen promotion discloses neither the move nor the choice", () =
 test("castling through attack is legal until the rook moves", () => {
   const s = { ...position("Ke1 Rh1 rf8 ka8"), rights: "K" };
   const castled = advance(s, "e1g1");
-  assert.equal(castled.b[square("f1")], "R");
+  assert.equal(castled.board[square("f1")], "R");
   assert.equal(castled.rights, "");
   assert.equal(advance(s, "h1h2").rights, "");
   assert.notEqual(key(s), key({ ...s, rights: "" }));

@@ -8,14 +8,14 @@ export type Move = {
 };
 
 export type Position = {
-  b: string[];
+  board: string[];
   turn: Color;
   rights: string;
   ep: number;
   quiet: number;
   lost: string[];
   result: string;
-  m?: Move;
+  lastMove?: Move;
 };
 
 const file = (i: number) => i % 8;
@@ -56,7 +56,7 @@ export function initial(): Position {
     ..."pppppppprnbqkbnr",
   ];
   return {
-    b,
+    board: b,
     turn: "White",
     rights: "KQkq",
     ep: -1,
@@ -69,7 +69,7 @@ export function initial(): Position {
 export function view(s: Position, c: Color) {
   const seen = new Set<number>();
   const moves: Move[] = [];
-  const { b } = s;
+  const b = s.board;
   b.forEach((p, from) => {
     if (!p || side(p) !== c) return;
     const kind = p.toLowerCase();
@@ -140,14 +140,14 @@ export function key(s: Position) {
   const ep =
     s.ep >= 0 &&
     view(s, s.turn).moves.some((m) => m.victim >= 0 && m.to === s.ep);
-  return JSON.stringify([s.b, s.turn, s.rights, ep ? s.ep : -1]);
+  return JSON.stringify([s.board, s.turn, s.rights, ep ? s.ep : -1]);
 }
 
 export function promote(s: Position, m: Move) {
   return (
-    s.b[m.from].toLowerCase() === "p" &&
+    s.board[m.from].toLowerCase() === "p" &&
     [0, 7].includes(rank(m.to)) &&
-    s.b[m.to].toLowerCase() !== "k"
+    s.board[m.to].toLowerCase() !== "k"
   );
 }
 
@@ -158,7 +158,7 @@ export function play(
   choice: string,
   priorOccurrences: (key: string) => number,
 ): Position {
-  const b = s.b.slice(),
+  const b = s.board.slice(),
     { from, to, victim, rook } = m;
   const p = b[from],
     taken = b[victim],
@@ -187,13 +187,13 @@ export function play(
       for (const ch of r) rights = rights.replace(ch, "");
   const turn = other(s.turn);
   const next = {
-    b,
+    board: b,
     turn,
     rights,
     ep: pawn && Math.abs(to - from) === 16 ? (to + from) / 2 : -1,
     quiet: pawn || taken ? 0 : s.quiet + 1,
     lost: taken ? [...s.lost, taken] : s.lost,
-    m,
+    lastMove: m,
     result: "",
   };
   if (taken?.toLowerCase() === "k")
@@ -213,19 +213,19 @@ export function play(
 // source. Emit neither timing gaps nor off-screen endpoints between fragments.
 export function frames(before: Position, after: Position) {
   const out: { i: number; p: string }[] = [];
-  if (!after.m) return out;
-  const { from, to, rook } = after.m;
+  if (!after.lastMove) return out;
+  const { from, to, rook } = after.lastMove;
   const { seen } = view(before, after.turn);
 
   function travel(start: number, end: number) {
-    const piece = before.b[start];
+    const piece = before.board[start];
     const step =
       piece.toLowerCase() === "n"
         ? end - start
         : Math.sign(file(end) - file(start)) +
           8 * Math.sign(rank(end) - rank(start));
     for (let i = start; ; i += step) {
-      if (seen.has(i)) out.push({ i, p: i === end ? after.b[end] : piece });
+      if (seen.has(i)) out.push({ i, p: i === end ? after.board[end] : piece });
       if (i === end) break;
     }
   }

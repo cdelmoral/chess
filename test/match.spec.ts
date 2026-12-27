@@ -67,6 +67,7 @@ test("automatic reconnect retries a dropped acknowledgment without replaying the
   const black = await browser.newPage();
   const attempts: string[] = [];
   let dropped = false;
+  let deliverOffer: (() => void) | undefined;
   await page.routeWebSocket("**/socket?*", (route) => {
     const server = route.connectToServer();
     route.onMessage((data) => {
@@ -80,6 +81,8 @@ test("automatic reconnect retries a dropped acknowledgment without replaying the
         dropped = true;
         void route.close({ code: 4000, reason: "Lost connection" });
         void server.close();
+      } else if (update.ack && update.snapshot.offer === "White") {
+        deliverOffer = () => route.send(data);
       } else route.send(data);
     });
   });
@@ -102,7 +105,45 @@ test("automatic reconnect retries a dropped acknowledgment without replaying the
   await move(black, "a7", "a6");
   await expect(page.getByText("Your turn")).toBeVisible();
   await click(page, "Offer draw");
+  await expect.poll(() => !!deliverOffer).toBe(true);
+  await expect(page.locator('[data-square="b1"]')).toBeDisabled();
+  deliverOffer!();
+  await expect(page.locator('[data-square="b1"]')).toBeEnabled();
   await click(black, "Accept draw");
   await expect(page.getByText("Move 2 / 2")).toBeVisible();
   await black.close();
+});
+
+test("a guest can reload after losing the join response", async ({
+  browser,
+  page,
+}) => {
+  await page.goto("/");
+  await click(page, "Play with a friend");
+  await click(page, "Create game");
+  await expect(
+    page.getByText("Invite a friend", { exact: true }),
+  ).toBeVisible();
+  const guest = await browser.newPage();
+  await guest.goto(page.url());
+  await guest.route("**/join", async (route) => {
+    // Make the server commit with exactly the cookies already in the browser.
+    const request = route.request();
+    const response = await fetch(request.url(), {
+      method: "POST",
+      headers: {
+        origin: new URL(request.url()).origin,
+        cookie: (await request.headerValue("cookie")) ?? "",
+      },
+    });
+    expect(await response.json()).toEqual({ status: "seated" });
+    await route.abort();
+  });
+  await click(guest, "Join game");
+  await expect(guest.getByText("Couldn’t open game")).toBeVisible();
+  await guest.reload();
+  await expect(guest.getByText("Both seats taken")).toBeVisible();
+  await click(page, "Cancel game");
+  await expect(guest.getByText("Game cancelled")).toBeVisible();
+  await guest.close();
 });
