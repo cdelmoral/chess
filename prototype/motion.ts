@@ -58,8 +58,8 @@ export function frame(index: number, t: number, now: number, drag?: Drag) {
     if (t === 0 && own) add("target", x(to), y(to));
     const a = own
       ? 1
-      : index === 1
-        ? clamp(t / 0.25) * (1 - clamp((t - 0.58) / 0.23))
+      : before.pieces[to]
+        ? clamp(t / (from === to ? 0.25 : 0.09)) * (1 - fog[to])
         : Math.min(1, travel * 5, (1 - travel) * 5);
     man(
       piece,

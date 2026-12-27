@@ -13,7 +13,7 @@ Open http://localhost:4173/ or use the computer's LAN address on a phone on the 
 ## Phone pass
 
 1. Start in A. Drag the d4 knight slowly. Check the shadow, release off target to cancel, then land on the ring at f5. Use Play to see the whole jump. Look for the pawn on g6 and watch the old vision close.
-2. Select Capture and press Play. Identify the attacker before d4 disappears. Can you see any hint about where it came from?
+2. Select Capture and press Play. Follow the rook from d5 to the pawn on d4. Compare Ambush, where only the knight taking the pawn on d4 is visible. Neither scene should disclose the hidden origin.
 3. Play Crossing. Look just above the white pawn. Only c5 through e5 should show the rook. Neither endpoint should appear.
 4. Play Reveal or drag the white rook to the black king. Check king capture, then read the far rank. Try Fresh snapshot during playback. The final view should replace everything immediately and stay put. Reset restores the starting view.
 5. Toggle Full motion to Reduced motion and repeat. The system preference sets the initial mode. Direct dragging remains available. Mist stops and playback snaps to its result.

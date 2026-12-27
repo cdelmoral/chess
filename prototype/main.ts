@@ -64,6 +64,7 @@ function paint(now: number) {
         "Pawn captured · d4 returns to fog.",
         "The rook has left your view.",
         "King captured · White wins. Full board revealed.",
+        "Knight captured the pawn · d4 returns to fog.",
       ][scene],
     );
   }
@@ -106,6 +107,7 @@ function play(dropped = false) {
         "Pawn captured.",
         "Rook crossing skipped.",
         "King captured · White wins.",
+        "Pawn captured by a knight.",
       ][scene],
     );
     return;
