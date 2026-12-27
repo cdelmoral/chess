@@ -95,7 +95,7 @@ export const scenes = [
   },
   {
     name: "Ambush",
-    hint: "Watch d4. The attacker appears only at the capture.",
+    hint: "Watch d4. The knight drops straight onto the pawn.",
     before: view(outpost),
     after: view(home),
     piece: "n",

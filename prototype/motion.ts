@@ -32,6 +32,9 @@ export function frame(index: number, t: number, now: number, drag?: Drag) {
   }
   const travel = clamp(t / 0.49),
     progress = travel * travel * (3 - 2 * travel);
+  // A hidden knight has no observable path. Its drop stays on the capture square.
+  const knightAmbush = !own && piece === "n" && from === to;
+  const drop = clamp((t - 0.31) / 0.18);
   // Once the move lands, uncover the accepted contents with their square.
   const landed = travel === 1;
   const current = landed ? after : before;
@@ -56,11 +59,13 @@ export function frame(index: number, t: number, now: number, drag?: Drag) {
   }
   if (!landed || (!own && t < 1)) {
     if (t === 0 && own) add("target", x(to), y(to));
-    const a = own
-      ? 1
-      : before.pieces[to]
-        ? clamp(t / (from === to ? 0.25 : 0.09)) * (1 - fog[to])
-        : Math.min(1, travel * 5, (1 - travel) * 5);
+    const a = knightAmbush
+      ? clamp(drop * 4) * (1 - fog[to])
+      : own
+        ? 1
+        : before.pieces[to]
+          ? clamp(t / 0.09) * (1 - fog[to])
+          : Math.min(1, travel * 5, (1 - travel) * 5);
     man(
       piece,
       drag?.x ?? x(from) + (x(to) - x(from)) * progress,
@@ -68,9 +73,11 @@ export function frame(index: number, t: number, now: number, drag?: Drag) {
       a,
       drag
         ? 0.36
-        : own
-          ? Math.sin(Math.PI * progress) * (index === 0 ? 0.58 : 0.18)
-          : 0,
+        : knightAmbush
+          ? 0.58 * (1 - drop * drop)
+          : own
+            ? Math.sin(Math.PI * progress) * (index === 0 ? 0.58 : 0.18)
+            : 0,
     );
   }
   fog.forEach((a, i) => {
