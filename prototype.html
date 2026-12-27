@@ -1,0 +1,1162 @@
+<!doctype html>
+<!-- Throwaway mobile journey: compare coaching, direct taps and confirmation via ?variant=A/B/C. -->
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <title>Fog of War · Journey prototype</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse at top, #243e43, transparent 70%), #0e1b20;
+      color: #fff2d9;
+      font: 15px/1.45 system-ui;
+      min-height: 100svh;
+    }
+    main {
+      width: min(100%, 470px);
+      margin: auto;
+      padding: 14px 14px calc(90px + env(safe-area-inset-bottom));
+    }
+    header,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: space-between;
+    }
+    header {
+      margin-bottom: 18px;
+    }
+    b,
+    small {
+      font-size: 11px;
+      letter-spacing: 1.7px;
+      text-transform: uppercase;
+      color: #eabd78;
+    }
+    h1,
+    h2,
+    strong {
+      font:
+        normal 32px/1.1 Georgia,
+        serif;
+      margin: 10px 0;
+    }
+    h1 {
+      font-size: 44px;
+    }
+    strong {
+      font-size: 22px;
+    }
+    p {
+      color: #bfd2cf;
+      margin: 10px 0 16px;
+    }
+    button,
+    a {
+      font: 600 14px system-ui;
+      cursor: pointer;
+      touch-action: manipulation;
+      color: inherit;
+      background: #ffffff08;
+      border: 1px solid #ffffff36;
+      border-radius: 13px;
+      padding: 10px 14px;
+      min-height: 44px;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button:active {
+      filter: brightness(1.2);
+    }
+    .primary {
+      background: #f0c381;
+      color: #1f2424;
+      border-color: transparent;
+    }
+    .wide {
+      width: 100%;
+      margin-top: 10px;
+    }
+    .card,
+    dialog {
+      background: #203438;
+      border: 1px solid #ffffff24;
+      border-radius: 20px;
+      padding: 18px;
+      margin: 12px 0;
+    }
+    dialog {
+      width: min(93%, 400px);
+      margin: auto;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #041116bc;
+    }
+    .hero {
+      text-align: center;
+      padding: 5vh 0 2vh;
+    }
+    .hero img {
+      width: 112px;
+      filter: drop-shadow(0 14px 24px #0008);
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 8px 30px #0004;
+      outline: 2px solid #dbb68266;
+      margin: 14px 0;
+    }
+    .cell {
+      position: relative;
+      aspect-ratio: 1;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      min-height: 0;
+      display: grid;
+      place-items: center;
+      background: #edd6ae;
+      color: #68462f;
+    }
+    .dark {
+      background: #a97450;
+      color: #fff4d9;
+    }
+    .fog {
+      background: linear-gradient(145deg, #354958, #2b3d4b);
+      color: #9db0b9;
+    }
+    .fog.dark {
+      background: #243542;
+    }
+    .cell i,
+    .cell em {
+      position: absolute;
+      left: 2px;
+      top: 1px;
+      font: 600 9px system-ui;
+    }
+    .cell em {
+      inset: auto 2px 0 auto;
+    }
+    .cell img {
+      width: 88%;
+      position: absolute;
+    }
+    .selected {
+      background: #fac35c;
+    }
+    .target:after {
+      content: "";
+      width: 25%;
+      height: 25%;
+      border-radius: 100%;
+      background: #07584f;
+      box-shadow: 0 0 0 2px #ffffff70;
+      z-index: 1;
+    }
+    .capture:after {
+      width: 83%;
+      height: 83%;
+      background: none;
+      border: 3px solid #c94832;
+    }
+    .cell:focus-visible {
+      outline: 3px solid cyan;
+      outline-offset: -3px;
+    }
+    .bar {
+      position: fixed;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 50px;
+      background: #f1f4ef;
+      color: #142728;
+      padding: 2px;
+      box-shadow: 0 4px 20px #0006;
+      white-space: nowrap;
+      font-size: 13px;
+      font-weight: bold;
+      z-index: 2;
+    }
+    .bar button {
+      border: 0;
+      font-size: 21px;
+      width: 48px;
+    }
+    .center {
+      text-align: center;
+    }
+    .muted {
+      color: #a8bfbd;
+      font-size: 13px;
+    }
+    .hint {
+      color: #ffdc9e;
+    }
+    .tools {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .tools button,
+    .row > .grow {
+      flex: 1;
+    }
+    .compact {
+      font-size: 13px;
+      padding: 8px;
+    }
+    .tools img {
+      display: block;
+      width: 42px;
+      margin: auto;
+    }
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 0;
+      border-radius: 8px;
+      color: #d4e3e2;
+      background: #13252b;
+      font-size: 16px;
+    }
+    @media (max-height: 720px) {
+      main {
+        padding: 6px 9px 75px;
+      }
+      header,
+      .card,
+      .board,
+      h2,
+      p {
+        margin: 6px 0;
+      }
+      .card {
+        padding: 10px;
+      }
+      h2 {
+        font-size: 24px;
+      }
+      .hero {
+        padding: 0;
+      }
+      .hero img {
+        width: 76px;
+      }
+    }
+    main {
+      height: calc(100dvh - 68px - env(safe-area-inset-bottom));
+      overflow-y: auto;
+      padding-bottom: 12px;
+      scrollbar-width: none;
+    }
+    .lesson {
+      font-size: 14px;
+      padding: 12px 14px;
+    }
+    .lesson p {
+      margin: 5px 0 0;
+    }
+    @media (max-width: 365px) {
+      .tools:has(img) {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      header b {
+        letter-spacing: 0;
+      }
+    }
+  </style>
+  <main></main>
+  <dialog></dialog>
+  <nav class="bar" aria-label="Prototype variants"></nav>
+  <script>
+    // Rules use a1 = 0, uppercase for White, and a single shared position.
+    const rules = (() => {
+      const file = (i) => i % 8,
+        rank = (i) => Math.floor(i / 8);
+      const square = (i) => "abcdefgh"[file(i)] + (1 + rank(i));
+      const index = (s) => "abcdefgh".indexOf(s[0]) + 8 * (s[1] - 1);
+      const side = (p) => (p === p.toUpperCase() ? "White" : "Black");
+      const other = (c) => (c === "White" ? "Black" : "White");
+      const straight = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ];
+      const diagonal = [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ];
+      const around = straight.concat(diagonal);
+      const jumps = diagonal.flatMap(([x, y]) => [
+        [2 * x, y],
+        [x, 2 * y],
+      ]);
+      function offset(i, x, y) {
+        const a = file(i) + x,
+          b = rank(i) + y;
+        return a >= 0 && a < 8 && b >= 0 && b < 8 ? a + 8 * b : -1;
+      }
+      function initial(mode) {
+        const b = Array(64).fill("");
+        if (!mode) {
+          [..."RNBQKBNRPPPPPPPP"].forEach((p, i) => {
+            b[i] = p;
+            b[i ^ 56] = p.toLowerCase();
+          });
+        } else {
+          const setups = [null, "Kg1 Pb7 Rc2 Pa3 Pf2 kh8 pa6 pg6 re6"];
+          for (const [p, x, y] of setups[mode].split(" ")) b[index(x + y)] = p;
+        }
+        return {
+          b,
+          turn: "White",
+          rights: mode ? "" : "KQkq",
+          ep: -1,
+          quiet: 0,
+          lost: [],
+          result: "",
+        };
+      }
+      function view(s, c) {
+        const seen = new Set(),
+          moves = [],
+          { b } = s;
+        b.forEach((p, from) => {
+          if (!p || side(p) !== c) return;
+          const t = p.toLowerCase();
+          seen.add(from);
+          for (const [x, y] of around) {
+            const i = offset(from, x, y);
+            if (i >= 0) seen.add(i);
+          }
+          function add(to, extra = {}) {
+            if (to < 0) return;
+            seen.add(to);
+            if (!b[to] || side(b[to]) !== c)
+              moves.push({ from, to, victim: b[to] ? to : -1, ...extra });
+          }
+          if (t === "p") {
+            const dy = c === "White" ? 1 : -1;
+            const one = offset(from, 0, dy);
+            if (one >= 0 && !b[one]) {
+              add(one);
+              if (rank(from) === (dy === 1 ? 1 : 6)) {
+                const two = offset(from, 0, 2 * dy);
+                seen.add(two);
+                if (!b[two]) add(two);
+              }
+            }
+            for (const dx of [-1, 1]) {
+              const i = offset(from, dx, dy);
+              if (i < 0) continue;
+              if (b[i]) add(i);
+              else if (c === s.turn && i === s.ep)
+                add(i, { victim: i - 8 * dy });
+            }
+            return;
+          }
+          if (t === "k") {
+            for (const sign of [-1, 1]) {
+              const right = sign === 1 ? "K" : "Q";
+              if (
+                !s.rights.includes(c === "White" ? right : right.toLowerCase())
+              )
+                continue;
+              const rook = from + (sign === 1 ? 3 : -4);
+              if (
+                !b[from + sign] &&
+                !b[from + 2 * sign] &&
+                (sign === 1 || !b[from - 3])
+              )
+                add(from + 2 * sign, { rook });
+            }
+          }
+          const dirs =
+            t === "n"
+              ? jumps
+              : t === "b"
+                ? diagonal
+                : t === "r"
+                  ? straight
+                  : around;
+          for (const [x, y] of dirs) {
+            for (let i = offset(from, x, y); i >= 0; i = offset(i, x, y)) {
+              add(i);
+              if (b[i] || t === "n" || t === "k") break;
+            }
+          }
+        });
+        return { seen, moves };
+      }
+      function key(s) {
+        const ep =
+          s.ep >= 0 &&
+          view(s, s.turn).moves.some((m) => m.victim >= 0 && m.to === s.ep);
+        return JSON.stringify([s.b, s.turn, s.rights, ep ? s.ep : -1]);
+      }
+      function promote(s, m) {
+        return (
+          s.b[m.from].toLowerCase() === "p" &&
+          [0, 7].includes(rank(m.to)) &&
+          s.b[m.to].toLowerCase() !== "k"
+        );
+      }
+      function play(history, m, choice) {
+        const s = history.at(-1),
+          b = s.b.slice(),
+          { from, to, victim, rook } = m;
+        const p = b[from],
+          taken = b[victim],
+          pawn = p.toLowerCase() === "p";
+        b[from] = "";
+        if (taken) b[victim] = "";
+        b[to] = promote(s, m)
+          ? s.turn === "White"
+            ? choice.toUpperCase()
+            : choice
+          : p;
+        if (rook !== undefined) {
+          b[(from + to) / 2] = b[rook];
+          b[rook] = "";
+        }
+        let rights = s.rights;
+        for (const [i, r] of [
+          [0, "Q"],
+          [4, "KQ"],
+          [7, "K"],
+          [56, "q"],
+          [60, "kq"],
+          [63, "k"],
+        ])
+          if (from === i || to === i)
+            for (const ch of r) rights = rights.replace(ch, "");
+        const turn = other(s.turn);
+        const next = {
+          b,
+          turn,
+          rights,
+          ep: pawn && Math.abs(to - from) === 16 ? (to + from) / 2 : -1,
+          quiet: pawn || taken ? 0 : s.quiet + 1,
+          lost: taken ? [...s.lost, taken] : s.lost,
+          m,
+          result: "",
+        };
+        if (taken?.toLowerCase() === "k")
+          next.result = s.turn + " wins by king capture";
+        else if (b.filter(Boolean).length === 2)
+          next.result = "Draw · bare kings";
+        else if (!view(next, turn).moves.length)
+          next.result = "Draw · no legal moves";
+        else if (next.quiet >= 100) next.result = "Draw · 50 moves";
+        else {
+          const k = key(next);
+          if (history.filter((h) => key(h) === k).length >= 2)
+            next.result = "Draw · repetition";
+        }
+        return next;
+      }
+      // Return only observable frames. A jump has no intermediate squares.
+      function frames(s, next) {
+        const { from, to, rook, victim } = next.m,
+          seen = view(s, next.turn).seen;
+        const b = s.b.slice(),
+          out = [];
+        function travel(a, z) {
+          const p = b[a],
+            jump = p.toLowerCase() === "n";
+          const step = jump
+            ? z - a
+            : Math.sign(file(z) - file(a)) + 8 * Math.sign(rank(z) - rank(a));
+          for (let i = a; ; i += step) {
+            if (i === z && victim >= 0) b[victim] = "";
+            const underneath = b[i];
+            b[i] = i === z ? next.b[z] : p;
+            if (seen.has(i)) out.push({ b: b.slice(), seen, i });
+            if (i === z) break;
+            b[i] = i === a ? "" : underneath;
+          }
+        }
+        travel(from, to);
+        if (rook !== undefined) travel(rook, (from + to) / 2);
+        return out;
+      }
+      return {
+        initial,
+        view,
+        play,
+        promote,
+        frames,
+        side,
+        other,
+        square,
+        index,
+      };
+    })();
+    const shapes = {
+      p: '<path d="M16 37Q22 31 21 23A8 8 0 1 1 29 23Q28 31 34 37Z"/>',
+      r: '<path d="M14 37L17 19 12 16V7H18V12H22V7H28V12H32V7H38V16L33 19 36 37Z M17 19H33"/>',
+      n: '<path d="M12 37Q14 31 22 25L25 19 16 25Q9 28 8 21L17 10 17 4 24 8Q39 9 37 37Z"/><circle cx="19" cy="15" r="1" fill="currentColor"/>',
+      b: '<path d="M13 37Q21 31 18 27Q7 20 25 6Q43 20 32 27Q29 31 37 37Z M18 27H32 M30 11L24 20"/><circle cx="25" cy="6" r="3"/>',
+      q: '<path d="M14 36L8 13 18 23 25 8 32 23 42 13 36 36Z M14 30H36"/><circle cx="8" cy="12" r="3"/><circle cx="25" cy="8" r="3"/><circle cx="42" cy="12" r="3"/>',
+      k: '<path d="M25 3V15M20 8H30 M14 36L10 22Q8 12 19 15L25 18 31 15Q42 12 40 22L36 36Z M14 30H36 M25 18V30"/>',
+    };
+    const main = document.querySelector("main"),
+      modal = document.querySelector("dialog");
+    const url = new URL(location),
+      variants = ["A", "B", "C"];
+    let variant = variants.includes(url.searchParams.get("variant"))
+      ? url.searchParams.get("variant")
+      : "A";
+    const names = {
+      p: "Pawn",
+      q: "Queen",
+      n: "Knight",
+      r: "Rook",
+      b: "Bishop",
+      k: "King",
+    };
+    function piece(p) {
+      const white = rules.side(p) === "White",
+        ink = white ? "#201b24" : "#fff2d3",
+        color = white ? "#fffdf0" : "#172135",
+        shape = shapes[p.toLowerCase()];
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50" width="180" height="180">
+ <defs><linearGradient id="g" x2="1" y2=".4"><stop stop-color="${color}"/><stop offset="1" stop-color="${white ? "#dfbd87" : "#594769"}"/></linearGradient></defs>
+ <g fill="url(#g)" stroke="${ink}" color="${ink}" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+ ${shape}<path d="M13 36H37L41 43H9Z"/>
+ <path stroke="#ad7229" d="M15 39.5H35"/><path fill="#f6bd54" stroke-width="1.3" d="M25 28l4 4-4 4-4-4Z"/>
+ </g></svg>`;
+      return (
+        '<img alt="" src="data:image/svg+xml,' + encodeURIComponent(svg) + '">'
+      );
+    }
+    const guest = !!url.hash,
+      id = crypto.getRandomValues(new Uint32Array(4)).join("-"),
+      room = url.hash.slice(1) || id;
+    const channel = new BroadcastChannel("journey-" + room);
+    let g = {
+      phase: guest ? "join" : "home",
+      history: [],
+      white: "host",
+      ready: [],
+      requests: [],
+      round: 1,
+    };
+    const me = guest ? "guest" : "host",
+      other = guest ? "host" : "guest";
+    let selected = -1,
+      pending,
+      notice = "",
+      offline = false,
+      replay = null,
+      sound = false,
+      audio;
+    const current = () => g.history.at(-1);
+    const side = () => (g.white === me ? "White" : "Black");
+    const button = (label, action, cls = "") =>
+      `<button class="${cls}" data-action="${action}">${label}</button>`;
+    const primary = (label, action) => button(label, action, "wide primary");
+    const invite = () => location.href.split("#")[0] + "#" + room;
+    function tone(end = false) {
+      if (!sound || !audio) return;
+      const o = audio.createOscillator(),
+        gain = audio.createGain();
+      o.frequency.value = end ? 660 : 390;
+      gain.gain.setValueAtTime(0.13, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        audio.currentTime + (end ? 0.65 : 0.18),
+      );
+      o.connect(gain).connect(audio.destination);
+      o.start();
+      o.stop(audio.currentTime + 0.7);
+    }
+    function resetInput() {
+      selected = -1;
+      pending = null;
+      notice = "";
+      if (!offline) modal.close();
+    }
+    function send(action, data) {
+      resetInput();
+      if (guest) channel.postMessage({ action, data, id });
+      else handle(action, data, me);
+    }
+    function sync() {
+      channel.postMessage({ state: g });
+      render();
+    }
+    channel.onmessage = ({ data: m }) => {
+      if (!guest) {
+        if (m.action === "join" && !g.player && g.phase === "invite") {
+          g.player = m.id;
+          g.phase = "lobby";
+          sync();
+        } else if (m.id === g.player) handle(m.action, m.data, "guest");
+        else if (m.action === "join") channel.postMessage({ full: m.id });
+      } else if (m.full === id) {
+        g.phase = "full";
+        render();
+      } else if (m.state?.player === id) {
+        const changed =
+          m.state.round !== g.round ||
+          m.state.history.length !== g.history.length ||
+          m.state.phase !== g.phase;
+        if (changed) {
+          resetInput();
+          replay = null;
+          if (m.state.history.length) tone(m.state.phase === "end");
+        }
+        g = m.state;
+        render();
+      }
+    };
+    function handle(action, data, who) {
+      if (action === "ready" && g.phase === "lobby") {
+        if (!g.ready.includes(who)) g.ready.push(who);
+        if (g.solo) g.ready = ["host", "guest"];
+        if (g.ready.length === 2) {
+          replay = null;
+          g.phase = "count";
+          g.count = 3;
+          const timer = setInterval(() => {
+            if (--g.count === 0) {
+              clearInterval(timer);
+              g.history = [rules.initial(1)];
+              g.phase = "play";
+              tone();
+              reply();
+            }
+            sync();
+          }, 1000);
+        }
+      }
+      if (g.phase === "play") {
+        if (action === "resign") {
+          g.result =
+            (g.white === who ? "Black" : "White") + " wins by resignation";
+          g.phase = "end";
+          tone(true);
+        }
+        if (
+          action === "move" &&
+          current().turn === (who === g.white ? "White" : "Black")
+        ) {
+          const s = current(),
+            m = rules
+              .view(s, s.turn)
+              .moves.find((m) => m.from === data.from && m.to === data.to);
+          if (
+            !m ||
+            (rules.promote(s, m) && !["q", "r", "b", "n"].includes(data.choice))
+          )
+            return;
+          g.history.push(rules.play(g.history, m, data.choice));
+          if (current().result) {
+            g.phase = "end";
+            g.result = current().result;
+          }
+          resetInput();
+          tone(g.phase === "end");
+          reply();
+        }
+      }
+      if (action === "rematch" && g.phase === "end") {
+        if (!g.requests.includes(who)) g.requests.push(who);
+        if (g.solo || g.requests.length === 2) {
+          g.previous = { history: g.history, result: g.result, white: g.white };
+          g.white = g.white === "host" ? "guest" : "host";
+          g.phase = "lobby";
+          g.ready = [];
+          g.requests = [];
+          g.round++;
+          g.history = [];
+          replay = null;
+        }
+      }
+      sync();
+    }
+    function reply() {
+      if (!g.solo || g.phase !== "play" || current().turn === side()) return;
+      const s = current();
+      setTimeout(() => {
+        if (current() !== s || g.phase !== "play") return;
+        const moves = rules.view(s, s.turn).moves;
+        const m =
+          moves.find((m) => s.b[m.to].toLowerCase() === "k") ||
+          moves.find((m) => rules.promote(s, m)) ||
+          moves.find((m) => rules.square(m.from) === "a6") ||
+          moves.find((m) => m.victim >= 0) ||
+          moves[0];
+        handle("move", { ...m, choice: "q" }, "guest");
+      }, 1300);
+    }
+    const lesson =
+      "You see your pieces, nearby squares (even diagonally) and squares your pieces can reach. Blue fog hides everything else. Capture the king to win. There’s no check or checkmate.";
+    function popup(html) {
+      modal.innerHTML = html;
+      if (!modal.open) modal.showModal();
+    }
+    function board(s, full = false) {
+      const { seen, moves } = rules.view(s, side());
+      let html = '<div class="board">';
+      for (let pos = 0; pos < 64; pos++) {
+        const i = pos ^ (side() === "White" ? 56 : 7),
+          sq = rules.square(i),
+          visible = full || seen.has(i),
+          p = visible ? s.b[i] : "";
+        const m = moves.find((m) => m.from === selected && m.to === i);
+        const label = visible
+          ? p
+            ? rules.side(p) + " " + names[p.toLowerCase()]
+            : "empty"
+          : "fog";
+        html += `<button class="cell ${((pos % 8) + Math.floor(pos / 8)) % 2 ? "dark" : ""} ${visible ? "" : "fog"} ${selected === i ? "selected" : ""} ${m ? "target" : ""} ${m?.victim >= 0 ? "capture" : ""}" aria-label="${sq} ${label}${m ? " destination" : ""}" data-square="${sq}" ${full ? 'disabled style="opacity:1"' : ""}>${pos % 8 ? "" : "<i>" + sq[1] + "</i>"}${pos < 56 ? "" : "<em>" + sq[0] + "</em>"}${p ? piece(p) : ""}</button>`;
+      }
+      return html + "</div>";
+    }
+    function tap(sq) {
+      const s = current();
+      if (offline || g.phase !== "play" || s.turn !== side()) return;
+      const i = rules.index(sq),
+        m = rules
+          .view(s, side())
+          .moves.find((m) => m.from === selected && m.to === i);
+      if (m) {
+        pending = m;
+        if (rules.promote(s, m))
+          popup(
+            "<small>Promotion · " +
+              sq +
+              '</small><h2>Choose a piece</h2><p>Your pawn will become this piece.</p><div class="tools">' +
+              [..."qrbn"]
+                .map((p) =>
+                  button(
+                    piece(side() === "White" ? p.toUpperCase() : p) + names[p],
+                    "promote-" + p,
+                    "compact",
+                  ),
+                )
+                .join("") +
+              "</div>" +
+              button("Cancel", "cancel", "wide"),
+          );
+        else confirmMove();
+        return;
+      }
+      notice = "";
+      if (i === selected) selected = -1;
+      else if (s.b[i] && rules.side(s.b[i]) === side()) selected = i;
+      else {
+        notice =
+          selected < 0
+            ? "Tap one of your pieces."
+            : "Choose a marked square or tap your piece to cancel.";
+      }
+      render();
+    }
+    function confirmMove() {
+      if (variant !== "C") return send("move", pending);
+      popup(
+        "<small>Confirm move</small><h2>" +
+          rules.square(pending.from) +
+          " → " +
+          rules.square(pending.to) +
+          (pending.choice ? " · " + names[pending.choice] : "") +
+          "</h2>" +
+          primary("Play move", "commit") +
+          button("Cancel", "cancel", "wide"),
+      );
+    }
+    function play() {
+      const s = current(),
+        mine = s.turn === side();
+      const turn = mine ? "Your move" : "Friend’s move";
+      const hint =
+        notice ||
+        (selected >= 0
+          ? names[s.b[selected].toLowerCase()] +
+            " on " +
+            rules.square(selected) +
+            " · Tap again to cancel"
+          : !mine
+            ? "Waiting for " + s.turn + "…"
+            : g.history.length === 1
+              ? "Try moving the pawn on b7 to b8."
+              : "Look for the enemy king.");
+      const status =
+        '<div class="row"><strong>' +
+        turn +
+        "</strong><b>You · " +
+        side() +
+        "</b></div>";
+      const options = button("Rules", "rules") + button("Resign", "resign");
+      const tools = '<div class="tools">' + options + "</div>";
+      const text = '<p class="hint" role="status">' + hint + "</p>";
+      if (variant === "A")
+        return (
+          status +
+          board(s) +
+          text +
+          '<div class="card lesson"><b>How fog works</b><p>' +
+          "You see beside your pieces and where they can move. Capture the king, even without check." +
+          "</p></div>" +
+          tools
+        );
+      if (variant === "B")
+        return (
+          '<div class="row"><b>' +
+          side() +
+          " · " +
+          turn +
+          "</b>" +
+          button("Game menu", "menu") +
+          "</div>" +
+          board(s) +
+          (notice ? text : "")
+        );
+      return (
+        '<div class="card">' +
+        status +
+        text +
+        "</div>" +
+        board(s) +
+        '<div class="row">' +
+        button("Clear selection", "clear") +
+        options +
+        "</div>"
+      );
+    }
+    function result() {
+      const message = g.result.startsWith("Draw")
+        ? "Draw"
+        : g.result.startsWith(side())
+          ? "You won"
+          : "You lost";
+      const heading =
+        "<small>Game over · You played " +
+        side() +
+        "</small><h2>" +
+        message +
+        "</h2><p>" +
+        g.result +
+        " · Fog lifted</p>";
+      const again = g.requests.includes(me)
+        ? "<p>Rematch requested · Waiting for friend</p>"
+        : primary(
+            g.requests.length ? "Accept rematch" : "Request rematch",
+            "rematch",
+          );
+      const review = button("Replay", "replay", "wide"),
+        exit = button("New invitation", "new", "wide");
+      const final = board(current(), true);
+      if (variant === "A")
+        return (
+          heading +
+          again +
+          '<div class="row">' +
+          review +
+          exit +
+          "</div>" +
+          final
+        );
+      if (variant === "B")
+        return heading + final + again + button("More options", "more", "wide");
+      return (
+        heading + primary("Review the game", "replay") + final + again + exit
+      );
+    }
+    function screen() {
+      if (replay) {
+        const s = replay.history[replay.step];
+        return (
+          "<small>Full replay · " +
+          replay.result +
+          "</small><h2>" +
+          (s.m
+            ? rules.square(s.m.from) + " → " + rules.square(s.m.to)
+            : "Starting position") +
+          "</h2>" +
+          board(s, true) +
+          '<div class="row">' +
+          button("Previous", "prev") +
+          (replay.step + " / " + (replay.history.length - 1)) +
+          button("Next", "next") +
+          "</div>" +
+          button("Back", "back", "wide")
+        );
+      }
+      switch (g.phase) {
+        case "home":
+          return (
+            '<div class="hero">' +
+            piece("K") +
+            "<h1>Fog of War</h1><p>Two friends. One hidden board.</p></div>" +
+            primary("Play with a friend", "create") +
+            '<p class="center muted">Journey prototype · Untimed endgame<br>Two tabs in one browser or a simulated friend</p>'
+          );
+        case "invite":
+          return (
+            '<small>Private invitation</small><h2>Invite a friend</h2><p>White · Untimed · Practice endgame</p><input readonly aria-label="Invitation link" value="' +
+            invite().replaceAll('"', "&quot;") +
+            '"><div class="tools">' +
+            button("Share", "share", "primary") +
+            button("Copy link", "copy") +
+            '</div><p role="status">' +
+            (notice || "Waiting for your friend to join…") +
+            '</p><div class="card"><b>Prototype shortcuts</b><p>Open the link in another tab of this browser, or play against a simulated friend.</p>' +
+            button("Open guest tab", "open", "wide") +
+            button("Simulate friend joining", "solo", "wide") +
+            "</div>"
+          );
+        case "join":
+          return (
+            '<div class="hero">' +
+            piece("k") +
+            "<h2>You’re invited</h2><p>Black · Untimed · Practice endgame</p></div>" +
+            primary("Join game", "join") +
+            "<p>" +
+            notice +
+            "</p>"
+          );
+        case "full":
+          return "<h2>This game is full</h2>" + button("New invitation", "new");
+        case "lobby":
+          return (
+            "<small>Game " +
+            g.round +
+            " · Untimed</small><h2>You’re " +
+            side() +
+            "</h2><p>" +
+            (g.solo
+              ? "Simulated friend"
+              : g.ready.includes(other)
+                ? "Friend ready"
+                : "Friend joined") +
+            " · " +
+            rules.other(side()) +
+            "</p>" +
+            (variant === "B"
+              ? button("How to play", "rules", "wide")
+              : '<div class="card"><b>Capture the king</b><p>' +
+                lesson +
+                "</p>Tap a piece, then a marked square." +
+                (variant === "C" ? " Confirm before sending." : "") +
+                "</div>") +
+            (g.ready.includes(me)
+              ? "<p>Ready · Waiting for friend…</p>"
+              : primary("I’m ready", "ready")) +
+            (g.previous ? button("Previous replay", "previous", "wide") : "")
+          );
+        case "count":
+          return (
+            '<div class="hero"><small>Game starts in</small><h1>' +
+            g.count +
+            "</h1><p>White moves first</p></div>"
+          );
+        case "play":
+          return play();
+        case "end":
+          return result();
+      }
+    }
+    function render() {
+      if (offline) return;
+      main.innerHTML =
+        "<header><b>♜ &nbsp; Fog of War</b>" +
+        (g.phase === "play"
+          ? button("Test outage", "offline", "compact")
+          : "") +
+        "<div>" +
+        button("Sound " + (sound ? "on" : "off"), "sound", "compact") +
+        "</div></header>" +
+        screen();
+      const view = g.phase + (replay ? "-replay" : "");
+      if (main.dataset.view !== view) main.scrollTop = 0;
+      main.dataset.view = view;
+      document.querySelector("nav").innerHTML =
+        button("←", "left") +
+        "Demo · " +
+        variant +
+        " " +
+        { A: "Guided", B: "Board first", C: "Confirm" }[variant] +
+        button("→", "right");
+    }
+    function cycle(direction) {
+      variant = variants[(variants.indexOf(variant) + direction + 3) % 3];
+      url.searchParams.set("variant", variant);
+      history.replaceState(null, "", url);
+      render();
+    }
+    document.onkeydown = (e) => {
+      if (modal.open || e.target.matches("input,textarea,[contenteditable]"))
+        return;
+      if (["ArrowLeft", "ArrowRight"].includes(e.key))
+        cycle(e.key === "ArrowLeft" ? -1 : 1);
+    };
+    modal.oncancel = (e) => {
+      if (offline) e.preventDefault();
+      else pending = null;
+    };
+    document.onclick = async (e) => {
+      const el = e.target.closest("button");
+      if (!el || offline) return;
+      if (el.dataset.square) return tap(el.dataset.square);
+      const a = el.dataset.action;
+      if (a.startsWith("promote-")) {
+        pending.choice = a.at(-1);
+        confirmMove();
+        return;
+      }
+      switch (a) {
+        case "right":
+          return cycle(1);
+        case "left":
+          return cycle(-1);
+        case "sound":
+          sound = !sound;
+          if (sound) {
+            audio ??= new AudioContext();
+            audio.resume();
+            tone();
+          }
+          break;
+        case "create":
+          g.phase = "invite";
+          break;
+        case "share":
+          if (navigator.share) {
+            try {
+              await navigator.share({ title: "Fog of War", url: invite() });
+              return;
+            } catch (err) {
+              if (err.name === "AbortError") return;
+            }
+          }
+        case "copy":
+          try {
+            await navigator.clipboard.writeText(invite());
+            notice =
+              a === "share"
+                ? "Sharing unavailable · Link copied"
+                : "Link copied";
+          } catch {
+            notice = "Select and copy this link manually.";
+            render();
+            main.querySelector("input")?.select();
+            return;
+          }
+          break;
+        case "open":
+          window.open(invite(), "_blank", "noopener");
+          return;
+        case "solo":
+          if (g.player) return;
+          g.solo = true;
+          g.phase = "lobby";
+          break;
+        case "join":
+          notice = "Connecting… Keep the invitation open in the original tab.";
+          send("join");
+          break;
+        case "ready":
+        case "rematch":
+          return send(a);
+        case "menu":
+          return popup(
+            "<h2>Game menu</h2>" +
+              button("How to play", "rules", "wide") +
+              button("Resign", "resign", "wide") +
+              button("Back", "cancel", "wide"),
+          );
+        case "rules":
+          return popup(
+            "<h2>How to play</h2><p>" +
+              lesson +
+              "</p>Tap a piece, then a dot to move or a ring to capture. Tap the piece again to cancel. A pawn reaching the far edge promotes." +
+              primary("Got it", "cancel"),
+          );
+        case "clear":
+          resetInput();
+          break;
+        case "cancel":
+          pending = null;
+          modal.close();
+          return;
+        case "commit":
+          return send("move", pending);
+        case "resign":
+          return popup(
+            "<h2>Resign this game?</h2><p>Your friend will win.</p>" +
+              primary("Keep playing", "cancel") +
+              button("Yes, resign", "quit", "wide"),
+          );
+        case "quit":
+          return send("resign");
+        case "offline":
+          offline = true;
+          popup(
+            "<small>Connection lost</small><h2>Reconnecting…</h2><p>Your seat is saved. Play resumes automatically.</p>",
+          );
+          setTimeout(() => {
+            offline = false;
+            modal.close();
+            notice =
+              "Back online · " +
+              (current().turn === side() ? "Your move" : "Friend’s move");
+            render();
+          }, 3500);
+          return;
+        case "more":
+          return popup(
+            button("Replay", "replay", "wide") +
+              button("New invitation", "new", "wide") +
+              button("Back", "cancel", "wide"),
+          );
+        case "new":
+          location.href = location.href.split("#")[0];
+          location.reload();
+          return;
+        case "previous":
+        case "replay":
+          modal.close();
+          replay = { ...(a === "previous" ? g.previous : g), step: 0 };
+          break;
+        case "next":
+          replay.step = Math.min(replay.step + 1, replay.history.length - 1);
+          break;
+        case "prev":
+          replay.step = Math.max(0, replay.step - 1);
+          break;
+        case "back":
+          replay = null;
+          break;
+      }
+      render();
+    };
+    render();
+  </script>
+</html>
