@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fog of War Chess · Pass and play</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101d24;color:#f7f2df;font:16px/1.45 system-ui,sans-serif}
+main{width:min(94vw,560px, max(360px,68vh));margin:0 auto;padding:18px 0 32px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1,h2,p{margin:0}h1,h2{font:normal 28px Georgia,serif}h1{letter-spacing:-1px}
+small,.tag{color:#a6bfbf;font-size:13px}.tag{font:bold 11px system-ui;letter-spacing:2px;text-transform:uppercase;color:#f2b878}
+p{color:#c4d3d1;font-size:14px;margin:8px 0 15px}
+button,select{font:600 14px system-ui;background:#233840;color:inherit;border:1px solid #395059;border-radius:9px;min-height:44px;padding:8px 13px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible{outline:3px solid #ef9650;z-index:2}
+.primary{background:#ffc283;border:none;color:#17262b}
+#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;overflow:hidden;border-radius:9px;margin:12px 0}
+.cell{display:grid;place-items:center;position:relative;padding:0;border:none;min-height:0;border-radius:0;background:#e3e1c8;color:#395352}
+.dark{background:#88aaa1;color:#213e42}
+.fog{background:#2c454f;color:#9bb3b9}
+.fog.dark{background:#263c47}
+.fog:before{content:"";width:34%;height:11%;border-block:1.5px solid #91b1bb36;transform:skewX(-36deg)}
+.selected{background:#ffbc71}
+.target:after,.take:after{content:"";position:absolute;background:#135858aa;border-radius:50%;width:28%;height:28%}
+.take:after{background:transparent;width:84%;height:84%;border:3px solid #c74c20}
+.cell svg{position:absolute;width:86%;height:86%}
+.cell b{position:absolute;font:bold clamp(9px,2.3vw,11px) system-ui;left:3px;top:1px}
+.cell i{position:absolute;font:bold clamp(9px,2.3vw,11px) system-ui;right:3px;bottom:1px}
+#status{border-top:1px solid #32464d;padding-top:13px}
+#hint{min-height:24px;font-size:14px;color:#f3cb9e}
+#losses{display:flex;justify-content:space-between;margin:10px 0 16px;gap:8px}
+#losses div{flex:1}#losses svg{width:22px;vertical-align:middle;margin-right:-5px}
+#actions{display:flex;gap:7px;flex-wrap:wrap}#actions button{flex:auto}
+.cover{display:flex;align-items:center;flex-direction:column;justify-content:center;background:radial-gradient(ellipse at top,#34505a,#192d36);border-radius:10px;aspect-ratio:1;text-align:center;margin:12px 0;padding:20px}
+.cover svg{width:24%}.cover h2{font-size:32px;margin:12px 0 0}.cover button{padding:14px 26px}
+details{margin-top:16px;border-top:1px solid #31474f;padding:12px 0;color:#c4d3d1;font-size:14px}summary{cursor:pointer}
+select{min-width:0;flex:1}dialog{background:#162b35;color:inherit;border:1px solid #486269;border-radius:15px;width:min(92vw,390px)}dialog::backdrop{background:#091115de}
+dialog button{margin:4px} .flash svg{animation:land .32s ease-out}@keyframes land{from{opacity:.2;transform:scale(.72)}}
+@media(max-width:380px){button,select{padding:7px;font-size:13px}h1{font-size:24px}}
+</style>
+<main>
+<header><h1>Fog of War Chess</h1><span class="tag">Playtest</span></header>
+<p>Can two people finish a game with private views? Share one device and pass it only when the board is covered.</p>
+<div id="stage"></div>
+<details><summary>Rules &amp; board key</summary>
+<p>Tap your piece, then a dot to move or an orange ring to capture. To castle, move your king two squares. Capture the king to win. There’s no check, even when castling.</p>
+<p>Striped squares are fog. You see your pieces, their neighbors and squares along their moves up to the first blocker. Look carefully when you reveal your board. You may see only a glimpse of the other player’s move.</p>
+<p>En passant lasts one reply. Choose a queen, rook, bishop or knight on promotion. A draw is automatic for bare kings, no moves, threefold repetition or 50 moves each without a pawn move or capture.</p>
+</details>
+<details id="setup"><summary>New game &amp; practice positions</summary>
+<p>Start fresh or try a short guided position. Refreshing also clears this throwaway prototype.</p>
+<div class="row"><select id="choice" aria-label="Starting position">
+<option>Full game</option><option>Surprise king capture</option><option>Blocked line</option><option>En passant</option>
+</select><button id="start" class="primary">Start over</button></div>
+</details>
+<dialog id="modal"></dialog>
+</main>
+<script>
+// Rules use a1 = 0, uppercase for White, and a single shared position.
+const rules = (() => {
+  const file = i => i % 8, rank = i => Math.floor(i / 8)
+  const square = i => 'abcdefgh'[file(i)] + (1 + rank(i))
+  const index = s => 'abcdefgh'.indexOf(s[0]) + 8 * (s[1]-1)
+  const side = p => p === p.toUpperCase() ? 'White' : 'Black'
+  const other = c => c === 'White' ? 'Black' : 'White'
+  const straight = [[1,0],[-1,0],[0,1],[0,-1]]
+  const diagonal = [[1,1],[1,-1],[-1,1],[-1,-1]]
+  const around = straight.concat(diagonal)
+  const jumps = diagonal.flatMap(([x,y]) => [[2*x,y],[x,2*y]])
+  function offset(i,x,y) {
+    const a=file(i)+x, b=rank(i)+y
+    return a>=0 && a<8 && b>=0 && b<8 ? a+8*b : -1
+  }
+  function initial(mode) {
+    const b=Array(64).fill('')
+    if (!mode) {
+      ;[...'RNBQKBNRPPPPPPPP'].forEach((p,i)=>{
+        b[i]=p
+        b[i^56]=p.toLowerCase()
+      })
+    } else {
+      const setups = [null,'Ke1 Pa2 kh8 nf3','Ka1 Rd4 pd7 qd8 kh8','Ka1 Pe2 pd4 kh8']
+      for(const [p,x,y] of setups[mode].split(' ')) b[index(x+y)]=p
+    }
+    return {b,turn:'White',rights:mode?'':'KQkq',ep:-1,quiet:0,lost:[],result:''}
+  }
+  function view(s,c) {
+    const seen=new Set(), moves=[], {b}=s
+    b.forEach((p,from)=>{
+      if(!p || side(p)!==c) return
+      const t=p.toLowerCase()
+      seen.add(from)
+      for(const [x,y] of around) {
+        const i=offset(from,x,y)
+        if(i>=0) seen.add(i)
+      }
+      function add(to,extra={}) {
+        if(to<0) return
+        seen.add(to)
+        if(!b[to] || side(b[to])!==c)
+          moves.push({from,to,victim:b[to]?to:-1,...extra})
+      }
+      if(t==='p') {
+        const dy=c==='White'?1:-1
+        const one=offset(from,0,dy)
+        if(one>=0 && !b[one]) {
+          add(one)
+          if(rank(from)===(dy===1?1:6)) {
+            const two=offset(from,0,2*dy)
+            seen.add(two)
+            if(!b[two]) add(two)
+          }
+        }
+        for(const dx of [-1,1]) {
+          const i=offset(from,dx,dy)
+          if(i<0) continue
+          if(b[i]) add(i)
+          else if(c===s.turn && i===s.ep) add(i,{victim:i-8*dy})
+        }
+        return
+      }
+      if(t==='k') {
+        for(const sign of [-1,1]) {
+          const right=sign===1?'K':'Q'
+          if(!s.rights.includes(c==='White'?right:right.toLowerCase())) continue
+          const rook=from+(sign===1?3:-4)
+          if(!b[from+sign] && !b[from+2*sign] && (sign===1 || !b[from-3]))
+            add(from+2*sign,{rook})
+        }
+      }
+      const dirs=t==='n'?jumps:t==='b'?diagonal:t==='r'?straight:around
+      for(const [x,y] of dirs) {
+        for(let i=offset(from,x,y);i>=0;i=offset(i,x,y)) {
+          add(i)
+          if(b[i] || t==='n' || t==='k') break
+        }
+      }
+    })
+    return {seen,moves}
+  }
+  function key(s) {
+    const ep=s.ep>=0 && view(s,s.turn).moves.some(m=>m.victim>=0 && m.to===s.ep)
+    return JSON.stringify([s.b,s.turn,s.rights,ep?s.ep:-1])
+  }
+  function promote(s,m) {
+    return s.b[m.from].toLowerCase()==='p' && [0,7].includes(rank(m.to))
+      && s.b[m.to].toLowerCase()!=='k'
+  }
+  function play(history,m,choice) {
+    const s=history.at(-1), b=s.b.slice(), {from,to,victim,rook}=m
+    const p=b[from], taken=b[victim], pawn=p.toLowerCase()==='p'
+    b[from]=''
+    if(taken) b[victim]=''
+    b[to]=promote(s,m)?(s.turn==='White'?choice.toUpperCase():choice):p
+    if(rook!==undefined) {
+      b[(from+to)/2]=b[rook]
+      b[rook]=''
+    }
+    let rights=s.rights
+    for(const [i,r] of [[0,'Q'],[4,'KQ'],[7,'K'],[56,'q'],[60,'kq'],[63,'k']])
+      if(from===i || to===i) for(const ch of r) rights=rights.replace(ch,'')
+    const turn=other(s.turn)
+    const next={b,turn,rights,ep:pawn && Math.abs(to-from)===16?(to+from)/2:-1,
+      quiet:pawn||taken?0:s.quiet+1,lost:taken?[...s.lost,taken]:s.lost,m,result:''}
+    if(taken?.toLowerCase()==='k') next.result=s.turn+' wins by king capture'
+    else if(b.filter(Boolean).length===2) next.result='Draw · bare kings'
+    else if(!view(next,turn).moves.length) next.result='Draw · no legal moves'
+    else if(next.quiet>=100) next.result='Draw · 50 moves'
+    else {
+      const k=key(next)
+      if(history.filter(h=>key(h)===k).length>=2) next.result='Draw · repetition'
+    }
+    return next
+  }
+  // Return only observable frames. A jump has no intermediate squares.
+  function frames(s,next) {
+    const {from,to,rook,victim}=next.m, seen=view(s,next.turn).seen
+    const b=s.b.slice(), out=[]
+    function travel(a,z) {
+      const p=b[a], jump=p.toLowerCase()==='n'
+      const step=jump?z-a:Math.sign(file(z)-file(a))+8*Math.sign(rank(z)-rank(a))
+      for(let i=a;;i+=step) {
+        if(i===z && victim>=0) b[victim]=''
+        const underneath=b[i]
+        b[i]=i===z?next.b[z]:p
+        if(seen.has(i)) out.push({b:b.slice(),seen,i})
+        if(i===z) break
+        b[i]=i===a?'':underneath
+      }
+    }
+    travel(from,to)
+    if(rook!==undefined) travel(rook,(from+to)/2)
+    return out
+  }
+  return {initial,view,play,promote,frames,side,other,square,index}
+})()
+</script>
+<script>
+const $=id=>document.getElementById(id)
+const stage=$('stage'), modal=$('modal')
+const names={k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'}
+const shapes={
+  p:'<path d="M16 37Q22 31 21 23A8 8 0 1 1 29 23Q28 31 34 37Z"/>',
+  r:'<path d="M14 37L17 19 12 16V7H18V12H22V7H28V12H32V7H38V16L33 19 36 37Z M17 19H33"/>',
+  n:'<path d="M12 37Q14 31 22 25L25 19 16 25Q9 28 8 21L17 10 17 4 24 8Q39 9 37 37Z"/><circle cx="19" cy="15" r="1" fill="currentColor"/>',
+  b:'<path d="M13 37Q21 31 18 27Q7 20 25 6Q43 20 32 27Q29 31 37 37Z M18 27H32 M30 11L24 20"/><circle cx="25" cy="6" r="3"/>',
+  q:'<path d="M14 36L8 13 18 23 25 8 32 23 42 13 36 36Z M14 30H36"/><circle cx="8" cy="12" r="3"/><circle cx="25" cy="8" r="3"/><circle cx="42" cy="12" r="3"/>',
+  k:'<path d="M25 3V15M20 8H30 M14 36L10 22Q8 12 19 15L25 18 31 15Q42 12 40 22L36 36Z M14 30H36 M25 18V30"/>'
+}
+function icon(p) {
+  const white=rules.side(p)==='White'
+  return `<svg aria-hidden="true" viewBox="0 0 50 50" fill="${white?'#fff9e5':'#172631'}" color="${white?'#172631':'#f2efdc'}" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${shapes[p.toLowerCase()]}<path d="M13 36H37L41 43H9Z"/></svg>`
+}
+const guides=[
+  [],
+  [['a2','a3','Advance the pawn. What can your king see?'],['f3','e1','What can the knight capture?']],
+  [['d4','d7','Select the rook. What lies beyond the pawn?'],['d8','d7','Take back the rook. Watch what White sees.']],
+  [['e2','e4','Advance two squares beside the black pawn.'],['d4','e3','Capture on the empty square behind the pawn.']]
+]
+let game,mode,selected,offer,pending,step,replay,audio
+const current=()=>game.at(-1)
+function start() {
+  mode=$('choice').selectedIndex
+  game=[rules.initial(mode)]
+  step=0
+  offer=pending=false
+  selected=null
+  $('setup').open=false
+  render()
+}
+function ask(title,options) {
+  modal.innerHTML='<h2>'+title+'</h2><p></p>'
+  for(const [label,act] of options) {
+    const button=document.createElement('button')
+    button.textContent=label
+    button.onclick=()=>{modal.close();act?.()}
+    modal.append(button)
+  }
+  modal.showModal()
+}
+$('start').onclick=()=>current().result || (game.length===1 && !pending)
+  ?start():ask('End this game and start over?',[['Keep playing'],['Start over',start]])
+function board(b,color,seen,moves=[],flash=-1) {
+  let html='<div id="board">'
+  for(let n=0;n<64;n++) {
+    const i=color==='White'?n^56:n^7, coord=rules.square(i)
+    const fog=seen && !seen.has(i), p=fog?'':b[i]
+    const m=moves.find(move=>move.to===i)
+    const hint=m?(m.victim>=0?'take':'target'):''
+    const label=fog?'fog':p?rules.side(p)+' '+names[p.toLowerCase()]:'empty'
+    html+=`<button class="cell ${(n+(n>>3))%2?'dark':''} ${fog?'fog':''} ${selected===i?'selected':''} ${hint} ${i===flash?'flash':''}" data-i="${i}" aria-label="${coord} ${label} ${hint}">${n%8===0?'<b>'+coord[1]+'</b>':''}${n>=56?'<i>'+coord[0]+'</i>':''}${p?icon(p):''}</button>`
+  }
+  return html+'</div>'
+}
+function losses(s) {
+  return '<div id="losses">'+['White','Black'].map(c=>{
+    const pieces=s.lost.filter(p=>rules.side(p)===c).sort()
+    return '<div><small>'+c+' lost</small><br>'+(pieces.map(icon).join('') || '—')+'</div>'
+  }).join('')+'</div>'
+}
+function end(result) {
+  current().result=result
+  selected=null
+  replay=game.length-1
+  render()
+}
+function render() {
+  const s=current(), c=s.turn
+  if(s.result) {
+    const pos=game[replay], m=pos.m
+    stage.innerHTML='<h2>'+s.result+'</h2>'+board(pos.b,'White')+
+      '<div class="row"><button id="prev">← Back</button><span>'+replay+' / '+(game.length-1)+' · '+
+      (m?rules.square(m.from)+' → '+rules.square(m.to):'Start')+'</span><button id="next">Next →</button></div>'+
+      losses(pos)+'<button id="again" class="primary">Play again</button>'
+    $('prev').disabled=!replay
+    $('next').disabled=replay===game.length-1
+    $('prev').onclick=()=>{replay--;render()}
+    $('next').onclick=()=>{replay++;render()}
+    $('again').onclick=start
+    return
+  }
+  const {seen,moves}=rules.view(s,c)
+  const options=moves.filter(m=>m.from===selected)
+  stage.innerHTML='<div id="status" class="row"><h2>'+c+' to move</h2><small>'+(mode?'Practice':'Full game')+'</small></div>'+
+    board(s.b,c,seen,options)+'<div id="hint" role="status">'+
+    (selected===null?'Tap a piece to see its moves.':options.length?'Dot to move · Ring to capture':'This piece has no moves.')+'</div>'+
+    losses(s)+'<div id="actions"><button id="draw">'+(pending?'Accept draw':offer?'Cancel offer':'Offer draw')+
+    '</button><button id="resign">Resign</button></div><div id="guide"></div>'
+  $('board').onclick=e=>{
+    const cell=e.target.closest('button')
+    if(!cell) return
+    const i=Number(cell.dataset.i), m=options.find(m=>m.to===i)
+    if(m) return move(m)
+    if(s.b[i] && rules.side(s.b[i])===c) {
+      selected=selected===i?null:i
+      render()
+    } else $('hint').textContent='Choose a highlighted destination.'
+  }
+  $('draw').onclick=()=>{
+    if(pending) return ask('Agree to a draw?',[['Cancel'],['Accept',()=>end('Draw by agreement')]])
+    offer=!offer
+    render()
+  }
+  $('resign').onclick=()=>ask('Resign as '+c+'?',[['Cancel'],['Resign',()=>end(rules.other(c)+' wins by resignation')]])
+  if(offer || pending) $('hint').textContent=pending?'Draw offered. Move to decline.':'Your next move will offer a draw.'
+  const tip=guides[mode][step]
+  if(tip) {
+    const [a,z,text]=tip
+    $('guide').innerHTML='<p>'+text+'</p><button id="try">Try '+a+' → '+z+'</button>'
+    $('try').onclick=()=>move(moves.find(m=>m.from===rules.index(a) && m.to===rules.index(z)))
+  }
+}
+function move(m,choice) {
+  if(!choice && rules.promote(current(),m))
+    return ask('Promote to',['q','r','b','n'].map(p=>[names[p],()=>move(m,p)]))
+  const tip=guides[mode][step]
+  step=tip && tip[0]===rules.square(m.from) && tip[1]===rules.square(m.to)?step+1:-1
+  const next=rules.play(game,m,choice)
+  game.push(next)
+  selected=null
+  pending=offer
+  offer=false
+  if(next.result) return end(next.result)
+  const c=next.turn
+  stage.innerHTML='<div class="cover">'+icon(c==='White'?'K':'k')+'<h2>Pass to '+c+'</h2><p>Keep the screen private before revealing.</p><button class="primary" id="reveal">Reveal '+c+'’s board</button></div>'
+  $('setup').open=false
+  window.scrollTo(0,0)
+  $('reveal').onclick=async()=>{
+    const frames=rules.frames(game.at(-2),next)
+    if(window.AudioContext) {
+      audio??=new AudioContext()
+      const tone=audio.createOscillator(), gain=audio.createGain()
+      gain.gain.value=.05
+      gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14)
+      tone.connect(gain).connect(audio.destination)
+      tone.start()
+      tone.stop(audio.currentTime+.15)
+    }
+    for(const frame of frames) {
+      stage.innerHTML='<div id="status"><h2>'+c+' to move</h2></div>'+board(frame.b,c,frame.seen,[],frame.i)
+      await new Promise(resolve=>setTimeout(resolve,frame.i===m.to && m.victim>=0?850:350))
+      if(current()!==next) return
+    }
+    render()
+  }
+}
+start()
+</script>
+</html>
