@@ -1,0 +1,29 @@
+{
+  "name": "fog-chess",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/client.ts --bundle --minify --format=esm --outfile=public/app.js",
+    "dev": "npm run build && wrangler dev --local",
+    "test": "tsx --test test/*.test.ts",
+    "check": "tsc --noEmit && npm test && npm run build && wrangler deploy --dry-run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "effect": "^4.2.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "miniflare": "^5.20261217.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0",
+    "ws": "^8.23.4"
+  }
+}
