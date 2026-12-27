@@ -1,0 +1,10 @@
+{
+  "name": "fog-chess",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "./public" },
+  "durable_objects": {
+    "bindings": [{ "name": "GAMES", "class_name": "Game" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Game"] }],
+}
