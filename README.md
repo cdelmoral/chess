@@ -43,4 +43,10 @@ The Worker creates a random game ID and a separate Secure, HttpOnly browser cook
 
 One Durable Object serializes each game. SQLite commits the current session, accepted command and new position together. An alarm wakes the object at the next deadline. Every entry checks server time, including when an alarm runs late. Snapshots include only the viewer's visible squares, legal destinations and observable movement. Finished games retain full board snapshots for replay for seven days.
 
-This checkpoint runs locally. Real network latency, device sleep, physical phones, production limits and hosting costs still need verification.
+## Production releases
+
+Pull requests to `master` run the local checks and browser suite. After a push to `master` passes those checks, GitHub Actions deploys to https://fog-chess.queens-veil.workers.dev using the `production` environment. Restrict that environment to `master` and keep `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in its secrets. Keep the account on Workers Free. Check usage and plan status in Cloudflare before considering any upgrade. Spending requires separate approval.
+
+After publishing, Actions plays two live games with independent Chromium profiles. To repeat privately, run `PRODUCTION_SMOKE=1 npm run e2e`. This creates real invitations and checks personal views, seat recovery, a lost move acknowledgement, king capture, draw, replay and rematch. Keep failure output private. For physical phones, use the public address and the two-phone steps above.
+
+A failed live check leaves the published version running. To roll back a game change, revert it through a reviewed PR to `master` and verify the next deployment. Keep the release workflow in place. A code rollback does not restore stored games and can interrupt active sessions.
